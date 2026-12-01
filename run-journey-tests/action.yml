@@ -1,10 +1,10 @@
 name: Run Journey Tests on GitHub
+description: Runs these journey tests against waste-submit-reg-packaging-fe in Docker Compose, through OWASP ZAP, signing in through the B2C test tenant or the B2C stub
 
 inputs:
   waste-submit-reg-packaging-fe:
     description: Image tag of waste-submit-reg-packaging-fe to test (default latest)
     required: false
-    type: string
   profile:
     description: What to run, as the CDP Portal's Profile does (the README, Profiles). frontend (the default) is the frontend journeys through ZAP; accessibility is the @accessibility tests only. The API checks need a deployed API, which GitHub can't reach, so api isn't available here.
     required: false
@@ -12,7 +12,6 @@ inputs:
   journey-tests-ref:
     description: Branch or SHA of these tests to run (default main). A caller passes its own branch's name when this repo has a matching branch, so a frontend change and its test changes run together before either merges.
     required: false
-    type: string
   b2c:
     description: Who the frontend signs in through. tenant (the default) is the AZDCUSPOC2 B2C test tenant, and needs the three secrets below. stub is the Azure AD B2C stub in waste-submit-stubs (compose.b2c-stub.yml), which needs no secrets and adds the security checks that need a bad ID token. See the README, Against the B2C stub.
     required: false
@@ -20,7 +19,6 @@ inputs:
   waste-submit-stubs:
     description: Image tag of waste-submit-stubs for b2c stub (default latest)
     required: false
-    type: string
   # A composite action can't read the caller's secrets, so the caller passes them in. See the README, Signing in.
   # Required with b2c tenant; b2c stub doesn't use them.
   b2c-client-secret:
