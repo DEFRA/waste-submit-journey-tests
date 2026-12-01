@@ -72,7 +72,8 @@ runs:
         EPR_USER_PASSWORD: ${{ inputs.user-password }}
       run: |
         if [ "$PROFILE" = "accessibility" ]; then
-          npm run test:accessibility
+          # Without ZAP, playwright.config.js would default to epr-local-environment's port, so name compose.yml's.
+          FRONTEND_URL=https://localhost:3000 npm run test:accessibility
         else
           ZAP_URL=http://localhost:8080 npm test
         fi
