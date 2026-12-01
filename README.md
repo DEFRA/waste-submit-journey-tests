@@ -464,7 +464,27 @@ A composite action can't read its caller's secrets, so the caller passes them in
     user-password: ${{ secrets.EPR_USER_PASSWORD }}
 ```
 
-The three secrets are needed in each repository that runs the tests: this one, for `journey-tests.yml`, and
+The `b2c` input chooses who the frontend signs in through: `tenant` (the default), the AZDCUSPOC2 test tenant, which
+needs the three secrets; or `stub`, the B2C stub ([Against the B2C stub](#against-the-b2c-stub)), which needs none and
+adds the ID token checks. `waste-submit-stubs` picks the stub's image tag. A frontend can run both on each pull request,
+one proving sign-in through the real tenant and one checking what only the stub can return:
+
+```yaml
+strategy:
+  matrix:
+    b2c: [tenant, stub]
+steps:
+  - uses: DEFRA/waste-submit-journey-tests/run-journey-tests@main
+    with:
+      waste-submit-reg-packaging-fe: ${{ github.sha }}
+      profile: frontend
+      b2c: ${{ matrix.b2c }}
+      b2c-client-secret: ${{ secrets.WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET }}
+      user-email: ${{ secrets.EPR_USER_EMAIL }}
+      user-password: ${{ secrets.EPR_USER_PASSWORD }}
+```
+
+The three secrets are needed in each repository that runs the tests with `b2c: tenant`: this one, for `journey-tests.yml`, and
 `waste-submit-reg-packaging-fe`. Organisation-level Actions secrets, limited to those repositories, save setting them
 twice. Pull requests from forks don't get secrets, so their journey tests fail at sign-in.
 
