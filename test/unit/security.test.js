@@ -82,19 +82,23 @@ describe('withScenario', () => {
 
 describe('the known security gaps', () => {
   it('finds a gap by id, and nothing for an id not listed', () => {
-    const gaps = [{ id: 'pkce', reason: 'r', ticket: 'SUB-1' }]
+    const gaps = [{ id: 'pkce', reason: 'r' }]
 
-    assert.equal(knownGap('pkce', gaps).ticket, 'SUB-1')
+    assert.equal(knownGap('pkce', gaps).reason, 'r')
     assert.equal(knownGap('nonce', gaps), undefined)
   })
 
-  it('each has a unique id, a reason and a ticket', () => {
+  it('each has a unique id and a reason, and nothing else', () => {
     const ids = knownGaps.map(({ id }) => id)
 
     assert.equal(new Set(ids).size, ids.length)
     for (const gap of knownGaps) {
       assert.ok(gap.reason, `${gap.id} has a reason`)
-      assert.match(gap.ticket, /^[A-Z]+-\d+$/, `${gap.id} has a ticket`)
+      assert.deepEqual(
+        Object.keys(gap),
+        ['id', 'reason'],
+        `${gap.id} has only an id and a reason`
+      )
     }
   })
 })

@@ -17,7 +17,7 @@ import { signInThroughB2C, testUser } from '#support/sign-in.js'
 // for it or a look at how sign-in is set up. They run with the journey tests, so through ZAP where there is one. They
 // send nothing that changes shared data: the redirect checks only change the test's own cookie consent.
 //
-// A check the frontend fails today is listed in test/support/security-known-gaps.js with its ticket, and is expected
+// A check the frontend fails today is listed in test/support/security-known-gaps.js with the reason, and is expected
 // to fail until it's fixed (see the README, Targeted security checks).
 
 const SIGNED_OUT = { storageState: { cookies: [], origins: [] } }

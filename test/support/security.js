@@ -81,12 +81,8 @@ export function knownGap(id, gaps = knownGaps) {
   return gaps.find((gap) => gap.id === id)
 }
 
-// Marks the running test as expected to fail when its check is a known gap, with the gap's reason and ticket in the
-// report. Called first in the test. An id that isn't listed, or none, leaves the test as it is.
+// Marks the running test as expected to fail when its check is a known gap, with the gap's reason in the report. Called first in the test. An id that isn't listed, or none, leaves the test as it is.
 export function expectKnownGap(test, id) {
   const gap = knownGap(id)
-  test.fail(
-    Boolean(gap),
-    gap && `Known gap "${id}" (${gap.ticket}): ${gap.reason}`
-  )
+  test.fail(Boolean(gap), gap && `Known gap "${id}": ${gap.reason}`)
 }

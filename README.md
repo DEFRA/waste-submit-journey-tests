@@ -384,9 +384,9 @@ ZAP where there is one. They change no shared data: the redirect checks only cha
 
 ### Known gaps
 
-A check the frontend fails today is listed in `test/support/security-known-gaps.js`, with the reason and the ticket
-that fixes it. The check is then marked as expected to fail (Playwright's `test.fail`), so the run stays green while the
-gap is known, and the report shows the reason and ticket. When the frontend is fixed, the check passes, Playwright
+A check the frontend fails today is listed in `test/support/security-known-gaps.js`, with the reason. The check is then
+marked as expected to fail (Playwright's `test.fail`), so the run stays green while the gap is known, and the report
+shows the reason. When the frontend is fixed, the check passes, Playwright
 fails the run with "Expected to fail, but passed", and the run stays red until the entry is removed: from then on the
 check guards the fix. A unit test fails if a check names a gap that isn't listed, or a listed gap no check names.
 
