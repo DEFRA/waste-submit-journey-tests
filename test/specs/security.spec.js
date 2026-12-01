@@ -122,8 +122,6 @@ test.describe('security headers', { tag: '@security' }, () => {
   test('every page sends a Referrer-Policy that keeps the URL on the site', async ({
     context
   }) => {
-    expectKnownGap(test, 'referrer-policy')
-
     for (const { path, headers } of await signedInResponses(context)) {
       expect
         .soft(SAFE_REFERRER_POLICIES, `${path}: Referrer-Policy`)
@@ -144,8 +142,6 @@ test.describe('security headers', { tag: '@security' }, () => {
   test('no page turns on the deprecated X-XSS-Protection filter', async ({
     context
   }) => {
-    expectKnownGap(test, 'x-xss-protection')
-
     for (const { path, headers } of await signedInResponses(context)) {
       expect
         .soft([undefined, '0'], `${path}: X-XSS-Protection`)
@@ -218,8 +214,6 @@ test.describe('starting sign-in', { tag: '@security' }, () => {
   })
 
   test('uses PKCE (S256)', async ({ request }) => {
-    expectKnownGap(test, 'pkce')
-
     const params = (await startSignIn(request)).authorize.searchParams
 
     expect(params.get('code_challenge_method')).toBe('S256')

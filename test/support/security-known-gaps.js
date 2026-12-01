@@ -12,11 +12,6 @@
 // 6b493b0, which checks the ID token's sub, expiry and audience, and 6b39681, which checks its issuer.
 const knownGaps = [
   {
-    id: 'pkce',
-    reason:
-      "The authorize request has no PKCE code_challenge, so a stolen authorisation code can be redeemed in another session. Bell supports it: provider.pkce: 'S256'"
-  },
-  {
     id: 'nonce',
     reason:
       'The authorize request has no nonce, so the ID token cannot be tied to this sign-in'
@@ -37,17 +32,8 @@ const knownGaps = [
       'Sign-out is a GET, so any site can sign a user out (logout CSRF). It should be a POST with the crumb'
   },
   {
-    id: 'referrer-policy',
-    reason: 'No Referrer-Policy header'
-  },
-  {
     id: 'permissions-policy',
     reason: 'No Permissions-Policy header'
-  },
-  {
-    id: 'x-xss-protection',
-    reason:
-      'X-XSS-Protection: 1; mode=block is deprecated and can introduce issues in old browsers; send 0 or leave it out'
   }
 ]
 
