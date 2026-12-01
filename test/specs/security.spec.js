@@ -378,7 +378,7 @@ const ID_TOKEN_SCENARIOS =
     ? [
         { scenario: 'id-token-expired' },
         { scenario: 'id-token-wrong-audience' },
-        { scenario: 'id-token-wrong-issuer', gap: 'id-token-issuer' },
+        { scenario: 'id-token-wrong-issuer' },
         { scenario: 'id-token-bad-signature', gap: 'id-token-signature' }
       ]
     : []

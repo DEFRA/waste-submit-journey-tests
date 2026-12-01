@@ -10,7 +10,7 @@
 //   }
 //
 // Each entry comes from the SUB-418 security review of waste-submit-reg-packaging-fe (2026-12-01, at 69f69c0), updated
-// for 6b493b0, which checks the ID token's sub, expiry and audience.
+// for 6b493b0, which checks the ID token's sub, expiry and audience, and d5f584b, which checks its issuer.
 const knownGaps = [
   {
     id: 'pkce',
@@ -22,12 +22,6 @@ const knownGaps = [
     id: 'nonce',
     reason:
       'The authorize request has no nonce, so the ID token cannot be tied to this sign-in',
-    ticket: 'SUB-418'
-  },
-  {
-    id: 'id-token-issuer',
-    reason:
-      "The ID token's issuer is matched on B2C's host only, so a token from another tenant on that host is accepted. Match the whole issuer, from the tenant ID or B2C's discovery document",
     ticket: 'SUB-418'
   },
   {
