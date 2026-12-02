@@ -5,6 +5,8 @@ import { AboutPage } from '#page-objects/about.page.js'
 import { CookiesPage } from '#page-objects/cookies.page.js'
 import { HomePage } from '#page-objects/home.page.js'
 import { Page } from '#page-objects/page.js'
+import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
+import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { expectNoAccessibilityViolations } from '#support/accessibility.js'
 
 // One test per page and state a user can reach: each checks it's on the right page, then scans it with axe against
@@ -58,6 +60,49 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await cookiesPage.saveAnalytics('No')
 
     await expect(cookiesPage.successBanner).toBeVisible()
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('report packaging data page', async ({ page }) => {
+    const reportPackagingDataPage = new ReportPackagingDataPage(page)
+
+    await reportPackagingDataPage.open()
+
+    await expect(reportPackagingDataPage.pageHeading).toHaveText(
+      'Report packaging data'
+    )
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('report packaging data start page', async ({ page }) => {
+    const startPage = new ReportPackagingDataStartPage(page)
+
+    await startPage.open()
+
+    await expect(startPage.pageHeading).toHaveText('Report packaging data')
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('report packaging data start page in Welsh', async ({ page }) => {
+    const startPage = new ReportPackagingDataStartPage(page)
+
+    await startPage.open({ lang: 'cy' })
+
+    await expect(startPage.pageHeading).toHaveText(
+      'Rhoi gwybod am ddata pecynwaith'
+    )
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('confirm the period to report for', async ({ page }) => {
+    const startPage = new ReportPackagingDataStartPage(page)
+
+    await startPage.open()
+    await startPage.startNowButton().click()
+
+    await expect(startPage.pageHeading).toHaveText(
+      'Do you want to report packaging data for January to June 2026 (H1)?'
+    )
     await expectNoAccessibilityViolations(page)
   })
 

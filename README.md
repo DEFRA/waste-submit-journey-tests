@@ -296,7 +296,8 @@ journey tests, both in `test/security/`:
 `zap-report/` (`zap-report.html`, `zap-alerts.json`).
 
 ZAP only sees the pages the tests reach. `test/specs/pages.spec.js` goes to every page and form the frontend has
-(about, cookies, saving cookie settings, the banner's accept and reject, page not found), so the security run covers
+(about, cookies, saving cookie settings, the banner's accept and reject, page not found, and the report packaging
+data journey: the periods, the start page in English and Welsh, and confirm period), so the security run covers
 them without the `@accessibility` tests. **When the frontend gets a new page or form, add a test for it there**, or
 ZAP never scans it.
 

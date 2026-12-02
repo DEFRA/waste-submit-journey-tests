@@ -4,6 +4,8 @@ import { CookieBanner } from '#components/cookie-banner.js'
 import { AboutPage } from '#page-objects/about.page.js'
 import { CookiesPage } from '#page-objects/cookies.page.js'
 import { Page } from '#page-objects/page.js'
+import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
+import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 
 // Every page and form a user can reach on the frontend, beyond the home page (home.spec.js). Besides checking each
 // works, they're what the security scan sees: ZAP only scans the pages the tests visit, and npm run test:security
@@ -53,6 +55,84 @@ test.describe('the pages a user can reach', () => {
     await cookieBanner.reject()
 
     await expect(cookieBanner.rejectedMessage).toBeVisible()
+  })
+
+  test('the report packaging data page lists the periods to report for', async ({
+    page
+  }) => {
+    const reportPackagingDataPage = new ReportPackagingDataPage(page)
+
+    await reportPackagingDataPage.open()
+
+    await expect(reportPackagingDataPage.pageHeading).toHaveText(
+      'Report packaging data'
+    )
+    await expect(
+      reportPackagingDataPage.reportNowLink('January to June 2026 (H1)')
+    ).toBeVisible()
+  })
+
+  test('choosing a period opens its start page', async ({ page }) => {
+    const reportPackagingDataPage = new ReportPackagingDataPage(page)
+    const startPage = new ReportPackagingDataStartPage(page)
+
+    await reportPackagingDataPage.open()
+    await reportPackagingDataPage
+      .reportNowLink('January to June 2026 (H1)')
+      .click()
+
+    await expect(page).toHaveURL(
+      /\/report-packaging-data\/start\?period=2026-H1$/
+    )
+    // The start page keeps the language chosen earlier in the session, so this holds in English and Welsh.
+    await expect(startPage.caption).toContainText('January to June 2026 (H1)')
+  })
+
+  test('the start page links to the guidance in new tabs', async ({ page }) => {
+    const startPage = new ReportPackagingDataStartPage(page)
+
+    await startPage.open()
+
+    await expect(startPage.pageHeading).toHaveText('Report packaging data')
+    await expect(startPage.guidanceLinks).toHaveCount(3)
+    for (const link of await startPage.guidanceLinks.all()) {
+      await expect(link).toHaveAttribute('target', '_blank')
+    }
+  })
+
+  test('the start page in Welsh', async ({ page }) => {
+    const startPage = new ReportPackagingDataStartPage(page)
+
+    await startPage.open()
+    await startPage.welshLink.click()
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
+    await expect(startPage.pageHeading).toHaveText(
+      'Rhoi gwybod am ddata pecynwaith'
+    )
+  })
+
+  test('Start now goes to the next page of the journey', async ({ page }) => {
+    const startPage = new ReportPackagingDataStartPage(page)
+
+    await startPage.open()
+    await startPage.startNowButton().click()
+
+    await expect(page).toHaveURL(/\/report-packaging-data\/confirm-period$/)
+    await expect(startPage.pageHeading).toHaveText(
+      'Do you want to report packaging data for January to June 2026 (H1)?'
+    )
+  })
+
+  test('the start page for a period that does not exist shows page not found', async ({
+    page
+  }) => {
+    const startPage = new ReportPackagingDataStartPage(page)
+
+    const response = await startPage.open({ period: '2099-H1' })
+
+    expect(response.status()).toBe(404)
+    await expect(page.getByText('Page not found')).toBeVisible()
   })
 
   test('a page that does not exist shows page not found', async ({ page }) => {
