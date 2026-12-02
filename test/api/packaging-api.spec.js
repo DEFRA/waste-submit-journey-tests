@@ -97,7 +97,7 @@ test.describe('published endpoints', () => {
     const response = await request.get('/submission-periods/packaging')
 
     expect(response.status()).toBe(200)
-    const periods = await response.json()
+    const { items: periods } = await response.json()
     expect(periods.length).toBeGreaterThan(0)
     expect(Object.keys(periods[0])).toEqual(
       expect.arrayContaining([
@@ -112,25 +112,24 @@ test.describe('published endpoints', () => {
     )
   })
 
-  test('packaging submission periods for a submitter type, all and one', async ({
+  test('packaging submission period tiles for a submitter type, all and one by name', async ({
     request
   }) => {
-    const all = await request.get(
-      '/submission-periods/packaging/for-submitter-type',
-      { params: COMPLIANCE_SCHEME }
-    )
+    const all = await request.get('/submission-periods/packaging-tiles', {
+      params: COMPLIANCE_SCHEME
+    })
 
     expect(all.status()).toBe(200)
-    const tiles = await all.json()
+    const { items: tiles } = await all.json()
     expect(tiles.length).toBeGreaterThan(0)
     expect(Object.keys(tiles[0])).toEqual(expect.arrayContaining(TILE_FIELDS))
 
-    const one = await request.get(
-      `/submission-periods/packaging/${encodeURIComponent(tiles[0].name)}/for-submitter-type`,
-      { params: COMPLIANCE_SCHEME }
-    )
+    const one = await request.get('/submission-periods/packaging-tiles', {
+      params: { ...COMPLIANCE_SCHEME, name: tiles[0].name }
+    })
 
     expect(one.status()).toBe(200)
-    expect((await one.json()).name).toBe(tiles[0].name)
+    const { items } = await one.json()
+    expect(items.map((tile) => tile.name)).toEqual([tiles[0].name])
   })
 })
