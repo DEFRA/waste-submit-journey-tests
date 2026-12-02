@@ -125,17 +125,17 @@ runs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: allure-report
+        name: ${{ inputs.b2c == 'stub' && 'allure-report-stub' || 'allure-report' }}
         path: ./allure-report
     - name: Upload ZAP report
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: zap-report
+        name: ${{ inputs.b2c == 'stub' && 'zap-report-stub' || 'zap-report' }}
         path: ./zap-report
     - name: Upload docker compose logs
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: docker-compose-logs
+        name: ${{ inputs.b2c == 'stub' && 'docker-compose-logs-stub' || 'docker-compose-logs' }}
         path: ./logs.txt

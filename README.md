@@ -450,7 +450,9 @@ or `accessibility`, and refuses `api`. Locally: `docker compose up -d --wait` th
 `ZAP_URL=http://localhost:8080 npm run test:frontend`. A service repo can run them on its pull requests with
 `DEFRA/waste-submit-journey-tests/run-journey-tests@main`, passing the image tag it built as
 `waste-submit-reg-packaging-fe`; `waste-submit-reg-packaging-fe` does, so its pull request check fails on a High or
-Medium security alert. The action uploads the Allure report, the ZAP report and the Docker Compose logs as artifacts.
+Medium security alert. The action uploads the Allure report, the ZAP report and the Docker Compose logs as artifacts
+(`allure-report`, `zap-report` and `docker-compose-logs`), with `-stub` on the end of each name for `b2c: stub`, so a
+matrix of both can upload them in one workflow run.
 
 A composite action can't read its caller's secrets, so the caller passes them in as inputs:
 
