@@ -23,6 +23,7 @@ dev, test and perf-test.
   - [Against the B2C stub](#against-the-b2c-stub)
 - [On CDP](#on-cdp)
 - [On GitHub](#on-github)
+  - [The backend API is a stub](#the-backend-api-is-a-stub)
 - [Licence](#licence)
 
 ## Setup
@@ -321,7 +322,7 @@ ZAP runs in Docker, from this repo's `compose.yml`, along with the frontend and 
 (regulator profile), or the frontend's own `npm run dev`.
 
 ```bash
-docker compose up -d --wait   # the frontend and its HTTPS proxy, ZAP, Redis, MongoDB, LocalStack
+docker compose up -d --wait   # the frontend and its HTTPS proxy, ZAP, waste-submit-stubs, Redis, MongoDB, LocalStack
 npm run test:security         # the journey tests (not @accessibility) through ZAP, then the alert check
 docker compose down           # when you're done
 ```
@@ -400,8 +401,9 @@ A real B2C tenant only issues good ID tokens. The Azure AD B2C stub in
 answers with a scenario when the email address is tagged with it (`tester+id-token-expired@example.com`). Any password
 signs in to it, it needs no B2C secret, and its addresses are synthetic.
 
-`compose.b2c-stub.yml` adds the stub to `compose.yml` and points the frontend at it. `B2C_STUB=true` tells the tests,
-which then add the ID token checks and let the browser reach the stub:
+`compose.yml` already starts waste-submit-stubs, as the backend API. `compose.b2c-stub.yml` points the frontend's
+sign-in at it too, and publishes its port. `B2C_STUB=true` tells the tests, which then add the ID token checks and let
+the browser reach the stub:
 
 ```bash
 export WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET=unused-with-the-b2c-stub  # compose.yml requires it; the stub replaces it
@@ -411,8 +413,7 @@ B2C_STUB=true EPR_USER_EMAIL=tester@example.com EPR_USER_PASSWORD=any-password n
 docker compose down
 ```
 
-Without ZAP, add `FRONTEND_URL=https://localhost:3000` and run `npm test`. `WASTE_SUBMIT_STUBS` picks the stub's image
-tag (default `latest`), as `WASTE_SUBMIT_REG_PACKAGING_FE` does the frontend's.
+Without ZAP, add `FRONTEND_URL=https://localhost:3000` and run `npm test`.
 
 The frontend uses one address for B2C, for the browser's redirect and for its own call to the token endpoint, so it's
 the stub's compose service name, `http://waste-submit-stubs:8085/azure-ad-b2c`. The frontend reaches it by that name,
@@ -444,9 +445,9 @@ frontend signs in through the real test tenant, so the ID token checks don't run
 ## On GitHub
 
 GitHub can't reach CDP environments, so `.github/workflows/journey-tests.yml` runs the tests against the frontend's
-Docker Hub image started from `compose.yml`, the `frontend` profile through OWASP ZAP. Only the frontend is in
-`compose.yml`, so the API checks can't run on GitHub: the action takes a `profile` input of `frontend` (the default)
-or `accessibility`, and refuses `api`. Locally: `docker compose up -d --wait` then
+Docker Hub image started from `compose.yml`, the `frontend` profile through OWASP ZAP. `compose.yml` has the frontend
+and a stub of the API ([The backend API is a stub](#the-backend-api-is-a-stub)), not the API, so the API checks can't
+run on GitHub: the action takes a `profile` input of `frontend` (the default) or `accessibility`, and refuses `api`. Locally: `docker compose up -d --wait` then
 `ZAP_URL=http://localhost:8080 npm run test:frontend`. A service repo can run them on its pull requests with
 `DEFRA/waste-submit-journey-tests/run-journey-tests@main`, passing the image tag it built as
 `waste-submit-reg-packaging-fe`; `waste-submit-reg-packaging-fe` does, so its pull request check fails on a High or
@@ -468,7 +469,7 @@ A composite action can't read its caller's secrets, so the caller passes them in
 
 The `b2c` input chooses who the frontend signs in through: `tenant` (the default), the AZDCUSPOC2 test tenant, which
 needs the three secrets; or `stub`, the B2C stub ([Against the B2C stub](#against-the-b2c-stub)), which needs none and
-adds the ID token checks. `waste-submit-stubs` picks the stub's image tag. A frontend can run both on each pull request,
+adds the ID token checks. `waste-submit-stubs` picks the stubs' image tag, in either case. A frontend can run both on each pull request,
 one proving sign-in through the real tenant and one checking what only the stub can return:
 
 ```yaml
@@ -495,6 +496,21 @@ pull request check uses this repo's branch of that name when there is one (`jour
 
 On CDP, add `EPR_USER_EMAIL` and `EPR_USER_PASSWORD` on the test suite's page in the Portal, Secrets tab. The deployed
 frontends have their own B2C settings, so the tests need nothing else there.
+
+### The backend API is a stub
+
+In `compose.yml` the frontend's backend API is the waste-submit-reg-packaging-api stub in
+[waste-submit-stubs](https://github.com/DEFRA/waste-submit-stubs), not the API: there is no deployed API to call from
+GitHub, and the real one would need its database and would answer differently as the dates pass. The stub says the
+backend is healthy, and that the 2026 H1 data period is open, on any day.
+
+- **A page that calls a new API route needs that route stubbed first.** Until it is, the stub answers `501` and the
+  page shows "Sorry, there is a problem with the service". Add the route in waste-submit-stubs (its
+  `docs/adding-a-route.md`), then run the tests here.
+- **The stub doesn't check the API's rules or the API key.** The real API is checked by the `api` profile on CDP
+  ([Profiles](#profiles)), and by its own tests.
+- **`WASTE_SUBMIT_STUBS` picks the stub's image tag** (default `latest`), as `WASTE_SUBMIT_REG_PACKAGING_FE` does the
+  frontend's.
 
 ## Licence
 
