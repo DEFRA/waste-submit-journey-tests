@@ -26,9 +26,10 @@ export function isOnFrontend(page, baseURL) {
   return new URL(page.url()).origin === new URL(baseURL).origin
 }
 
-// Signs the test user in from B2C's sign-in page, and waits until B2C has sent them back to the frontend.
-export async function signInThroughB2C(page, baseURL) {
-  const { email, password } = testUser()
+// Signs the test user in from B2C's sign-in page, and waits until B2C has sent them back to the frontend. The security
+// checks pass a different user to choose a B2C stub scenario (test/support/security.js, withScenario).
+export async function signInThroughB2C(page, baseURL, user = testUser()) {
+  const { email, password } = user
 
   const emailField = page.getByLabel(/email/i)
   await emailField.waitFor({ timeout: 60_000 })
