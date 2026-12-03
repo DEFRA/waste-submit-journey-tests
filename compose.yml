@@ -85,6 +85,9 @@ services:
       # The browser reaches the frontend over HTTPS (https-proxy), so the redirect URI sent to B2C is https and the
       # OAuth state cookie is Secure.
       - AUTH_COOKIE_SECURE=true
+      # A made-up Google Tag Manager container, so the banner has one to load when the user accepts analytics cookies.
+      # The test that checks it answers gtm.js itself (pages.spec.js), so nothing reaches Google from it.
+      - GOOGLE_TAG_MANAGER_KEY=GTM-JOURNEYTEST
     depends_on:
       redis:
         condition: service_healthy
