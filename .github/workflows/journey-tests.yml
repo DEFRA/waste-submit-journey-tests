@@ -14,19 +14,31 @@ on:
           - frontend
           - accessibility
         default: frontend
+      b2c:
+        description: Who the frontend signs in through. tenant is the AZDCUSPOC2 test tenant; stub is the B2C stub in waste-submit-stubs (the README, Against the B2C stub)
+        type: choice
+        options:
+          - tenant
+          - stub
+        default: tenant
   workflow_call:
     inputs:
       profile:
         description: What to run, frontend or accessibility (the README, Profiles)
         type: string
         default: frontend
+      b2c:
+        description: Who the frontend signs in through, tenant or stub (the README, Against the B2C stub)
+        type: string
+        default: tenant
+    # Needed with b2c tenant; b2c stub doesn't use them.
     secrets:
       WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET:
-        required: true
+        required: false
       EPR_USER_EMAIL:
-        required: true
+        required: false
       EPR_USER_PASSWORD:
-        required: true
+        required: false
 jobs:
   build:
     name: Run Journey Tests
@@ -36,6 +48,7 @@ jobs:
       - uses: DEFRA/waste-submit-journey-tests/run-journey-tests@main
         with:
           profile: ${{ inputs.profile }}
+          b2c: ${{ inputs.b2c }}
           b2c-client-secret: ${{ secrets.WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET }}
           user-email: ${{ secrets.EPR_USER_EMAIL }}
           user-password: ${{ secrets.EPR_USER_PASSWORD }}

@@ -1,0 +1,39 @@
+################################################################################
+# B2C stub mode: the frontend signs in through the Azure AD B2C stub in waste-submit-stubs, not the AZDCUSPOC2 test
+# tenant. Added on top of compose.yml:
+#
+#   docker compose -f compose.yml -f compose.b2c-stub.yml up -d --wait
+#
+# The stub needs no B2C secret and no test account, and it can return what a real tenant can't, such as a bad ID token
+# (the README, Against the B2C stub). Every value here is the stub's own and synthetic.
+#
+# The frontend uses one address for B2C, for the browser's redirect and for its own call to the token endpoint, so it's
+# the stub's service name: the frontend reaches it by name in this network; ZAP, which shares https-proxy's network,
+# does too; and without ZAP, playwright.config.js maps the name to 127.0.0.1, where the stub's port is published.
+################################################################################
+services:
+  waste-submit-stubs:
+    image: defradigital/waste-submit-stubs:${WASTE_SUBMIT_STUBS:-latest}
+    platform: linux/amd64
+    environment:
+      - ASPNETCORE_URLS=http://+:8085
+    # Only on 127.0.0.1, for the browser when the tests don't go through ZAP.
+    ports:
+      - 127.0.0.1:8085:8085
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8085/health"]
+      interval: 3s
+      start_period: 5s
+      retries: 20
+
+  waste-submit-reg-packaging-fe:
+    environment:
+      # The stub's client, registered in its appsettings.json with https://localhost:3000/signin-oidc as a redirect URI.
+      - AZURE_AD_B2C_INSTANCE=http://waste-submit-stubs:8085/azure-ad-b2c
+      - AZURE_AD_B2C_DOMAIN=stub.onmicrosoft.com
+      - AZURE_AD_B2C_USER_FLOW=B2C_1A_EPR_SignUpSignIn
+      - AZURE_AD_B2C_CLIENT_ID=3f6c2d1a-9b8e-4c7d-a6f5-e4d3c2b1a090
+      - AZURE_AD_B2C_CLIENT_SECRET=stub-client-secret
+    depends_on:
+      waste-submit-stubs:
+        condition: service_healthy

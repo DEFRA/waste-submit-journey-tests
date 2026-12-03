@@ -18,6 +18,9 @@ dev, test and perf-test.
   - [Running it locally](#running-it-locally)
   - [When it fails](#when-it-fails)
   - [What it doesn't cover](#what-it-doesnt-cover)
+- [Targeted security checks](#targeted-security-checks)
+  - [Known gaps](#known-gaps)
+  - [Against the B2C stub](#against-the-b2c-stub)
 - [On CDP](#on-cdp)
 - [On GitHub](#on-github)
 - [Licence](#licence)
@@ -356,8 +359,69 @@ the evidence and the fix.
 - **Active scanning** (ZAP sending attack payloads, such as injection, to the frontend) isn't run: it would change
   data on shared environments and needs agreeing with the environment's owners first.
 - **Pages the journey tests don't reach.** Alerts for B2C's own sign-in pages are left out with the other hosts'.
+- **What only a request built for it can show:** how sign-in is set up, where redirects can go, and the session's
+  lifecycle. The [targeted security checks](#targeted-security-checks) cover those.
 - **Static analysis (SAST) and dependency scanning,** the Test Strategy's other security checks, belong in the
   frontend's own pipeline, not here.
+
+## Targeted security checks
+
+ZAP's passive scan has no rules for OAuth or OpenID Connect, can't see a redirect it isn't sent, and can't tell
+whether a session ends. `test/specs/security.spec.js` checks those directly. The tests are tagged `@security` and run
+with the other journey tests, so on every frontend pull request, on CDP and with `npm run test:security`, and through
+ZAP where there is one. They change no shared data: the redirect checks only change the test's own cookie consent.
+
+| Checks                     | What they check                                                                                                                                                                                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| security headers           | HSTS (a year or more), `X-Frame-Options`, `X-Content-Type-Options`, a Content Security Policy that blocks framing, plugins and inline script, `Referrer-Policy`, `Permissions-Policy`, no `X-XSS-Protection` filter, and `no-store` on pages with the user's content |
+| signed out                 | every page sends a signed-out user to sign in; the session, OAuth state, anti-CSRF and consent cookies are `HttpOnly` and `SameSite`, and `Secure` over HTTPS                                                                                                        |
+| starting sign-in           | the redirect to B2C asks for a code, with `state`, PKCE (`S256`) and a `nonce`, back to this site; an error from B2C shows the error page instead of starting sign-in again (a loop)                                                                                 |
+| redirects stay on the site | the cookie banner's `returnUrl` refuses absolute, protocol-relative, backslash and tab URLs; its form refuses a post without the anti-CSRF token; signing out takes a POST                                                                                           |
+| the session                | the session ID changes on sign-in, and neither the old ID nor the signed-in one works after sign-out. It signs in through B2C itself, so it doesn't end the session the other tests share                                                                            |
+| ID tokens                  | sign-in fails when B2C returns an expired token, or one for another audience, from another issuer or with a bad signature. [B2C stub only](#against-the-b2c-stub)                                                                                                    |
+
+`test/support/security.js` has the helpers, unit tested in `test/unit/security.test.js` (`npm run test:unit`).
+
+### Known gaps
+
+A check the frontend fails today is listed in `test/support/security-known-gaps.js`, with the reason. The check is then
+marked as expected to fail (Playwright's `test.fail`), so the run stays green while the gap is known, and the report
+shows the reason. When the frontend is fixed, the check passes, Playwright
+fails the run with "Expected to fail, but passed", and the run stays red until the entry is removed: from then on the
+check guards the fix. A unit test fails if a check names a gap that isn't listed, or a listed gap no check names.
+
+The list starts with the findings of the SUB-418 security review of the frontend (2026-12-01): no PKCE, no nonce,
+ID tokens not validated, `/\` and tab redirects, sign-out by GET, and three headers.
+
+### Against the B2C stub
+
+A real B2C tenant only issues good ID tokens. The Azure AD B2C stub in
+[waste-submit-stubs](https://github.com/DEFRA/waste-submit-stubs) can also return the bad ones and B2C's errors: it
+answers with a scenario when the email address is tagged with it (`tester+id-token-expired@example.com`). Any password
+signs in to it, it needs no B2C secret, and its addresses are synthetic.
+
+`compose.b2c-stub.yml` adds the stub to `compose.yml` and points the frontend at it. `B2C_STUB=true` tells the tests,
+which then add the ID token checks and let the browser reach the stub:
+
+```bash
+export WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET=unused-with-the-b2c-stub  # compose.yml requires it; the stub replaces it
+export COMPOSE_FILE=compose.yml:compose.b2c-stub.yml
+docker compose up -d --wait
+B2C_STUB=true EPR_USER_EMAIL=tester@example.com EPR_USER_PASSWORD=any-password npm run test:security
+docker compose down
+```
+
+Without ZAP, add `FRONTEND_URL=https://localhost:3000` and run `npm test`. `WASTE_SUBMIT_STUBS` picks the stub's image
+tag (default `latest`), as `WASTE_SUBMIT_REG_PACKAGING_FE` does the frontend's.
+
+The frontend uses one address for B2C, for the browser's redirect and for its own call to the token endpoint, so it's
+the stub's compose service name, `http://waste-submit-stubs:8085/azure-ad-b2c`. The frontend reaches it by that name,
+and so does ZAP, which shares `https-proxy`'s network. A browser on your machine can't, so with `B2C_STUB=true`
+`playwright.config.js` starts Chromium with `--host-resolver-rules` mapping the name to `127.0.0.1`, where the stub's
+port is published. That's also why `B2C_STUB=true` must not be set with a real tenant, and must be with the stub.
+
+On GitHub, the action's `b2c` input chooses: `tenant` (the default) or `stub` ([On GitHub](#on-github)). On CDP the
+frontend signs in through the real test tenant, so the ID token checks don't run there.
 
 ## On CDP
 
@@ -388,7 +452,9 @@ takes a `profile` input of `frontend` (the default) or `accessibility`, and refu
 `ZAP_URL=http://localhost:8080 npm run test:frontend`. A service repo can run them on its pull requests with
 `DEFRA/waste-submit-journey-tests/run-journey-tests@main`, passing the image tag it built as
 `waste-submit-reg-packaging-fe`; `waste-submit-reg-packaging-fe` does, so its pull request check fails on a High or
-Medium security alert. The action uploads the Allure report, the ZAP report and the Docker Compose logs as artifacts.
+Medium security alert. The action uploads the Allure report, the ZAP report and the Docker Compose logs as artifacts
+(`allure-report`, `zap-report` and `docker-compose-logs`), with `-stub` on the end of each name for `b2c: stub`, so a
+matrix of both can upload them in one workflow run.
 
 A composite action can't read its caller's secrets, so the caller passes them in as inputs:
 
@@ -402,7 +468,27 @@ A composite action can't read its caller's secrets, so the caller passes them in
     user-password: ${{ secrets.EPR_USER_PASSWORD }}
 ```
 
-The three secrets are needed in each repository that runs the tests: this one, for `journey-tests.yml`, and
+The `b2c` input chooses who the frontend signs in through: `tenant` (the default), the AZDCUSPOC2 test tenant, which
+needs the three secrets; or `stub`, the B2C stub ([Against the B2C stub](#against-the-b2c-stub)), which needs none and
+adds the ID token checks. `waste-submit-stubs` picks the stub's image tag. A frontend can run both on each pull request,
+one proving sign-in through the real tenant and one checking what only the stub can return:
+
+```yaml
+strategy:
+  matrix:
+    b2c: [tenant, stub]
+steps:
+  - uses: DEFRA/waste-submit-journey-tests/run-journey-tests@main
+    with:
+      waste-submit-reg-packaging-fe: ${{ github.sha }}
+      profile: frontend
+      b2c: ${{ matrix.b2c }}
+      b2c-client-secret: ${{ secrets.WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET }}
+      user-email: ${{ secrets.EPR_USER_EMAIL }}
+      user-password: ${{ secrets.EPR_USER_PASSWORD }}
+```
+
+The three secrets are needed in each repository that runs the tests with `b2c: tenant`: this one, for `journey-tests.yml`, and
 `waste-submit-reg-packaging-fe`. Organisation-level Actions secrets, limited to those repositories, save setting them
 twice. Pull requests from forks don't get secrets, so their journey tests fail at sign-in.
 

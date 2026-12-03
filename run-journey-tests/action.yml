@@ -1,10 +1,10 @@
 name: Run Journey Tests on GitHub
+description: Runs these journey tests against waste-submit-reg-packaging-fe in Docker Compose, through OWASP ZAP, signing in through the B2C test tenant or the B2C stub
 
 inputs:
   waste-submit-reg-packaging-fe:
     description: Image tag of waste-submit-reg-packaging-fe to test (default latest)
     required: false
-    type: string
   profile:
     description: What to run, as the CDP Portal's Profile does (the README, Profiles). frontend (the default) is the frontend journeys through ZAP; accessibility is the @accessibility tests only. The API checks need a deployed API, which GitHub can't reach, so api isn't available here.
     required: false
@@ -12,33 +12,60 @@ inputs:
   journey-tests-ref:
     description: Branch or SHA of these tests to run (default main). A caller passes its own branch's name when this repo has a matching branch, so a frontend change and its test changes run together before either merges.
     required: false
-    type: string
+  b2c:
+    description: Who the frontend signs in through. tenant (the default) is the AZDCUSPOC2 B2C test tenant, and needs the three secrets below. stub is the Azure AD B2C stub in waste-submit-stubs (compose.b2c-stub.yml), which needs no secrets and adds the security checks that need a bad ID token. See the README, Against the B2C stub.
+    required: false
+    default: tenant
+  waste-submit-stubs:
+    description: Image tag of waste-submit-stubs for b2c stub (default latest)
+    required: false
   # A composite action can't read the caller's secrets, so the caller passes them in. See the README, Signing in.
+  # Required with b2c tenant; b2c stub doesn't use them.
   b2c-client-secret:
-    description: The frontend's Azure AD B2C client secret (the caller's WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET)
-    required: true
+    description: The frontend's Azure AD B2C client secret (the caller's WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET). Required with b2c tenant
+    required: false
   user-email:
-    description: The B2C test user's email address (the caller's EPR_USER_EMAIL)
-    required: true
+    description: The B2C test user's email address (the caller's EPR_USER_EMAIL). Required with b2c tenant
+    required: false
   user-password:
-    description: The B2C test user's password (the caller's EPR_USER_PASSWORD)
-    required: true
+    description: The B2C test user's password (the caller's EPR_USER_PASSWORD). Required with b2c tenant
+    required: false
 
 runs:
   using: "composite"
   steps:
     # Before anything is started: compose.yml has the frontend and a stub of its API, not the API itself, and
     # BrowserStack isn't set up here.
-    - name: Check the profile
+    - name: Check the profile and who the frontend signs in through
       shell: bash
       env:
         PROFILE: ${{ inputs.profile }}
+        B2C: ${{ inputs.b2c }}
+        HAS_SECRETS: ${{ inputs.b2c-client-secret != '' && inputs.user-email != '' && inputs.user-password != '' }}
       run: |
         case "$PROFILE" in
           frontend|accessibility) ;;
           api) echo "::error::The api profile needs a deployed API, which GitHub can't reach. Run it from the CDP Portal with Profile api."; exit 1 ;;
           *) echo "::error::Unknown profile '$PROFILE'. Use frontend or accessibility."; exit 1 ;;
         esac
+        case "$B2C" in
+          tenant)
+            if [ "$HAS_SECRETS" != "true" ]; then
+              echo "::error::b2c tenant needs b2c-client-secret, user-email and user-password (the README, Signing in). Or use b2c stub."
+              exit 1
+            fi ;;
+          stub) ;;
+          *) echo "::error::Unknown b2c '$B2C'. Use tenant or stub."; exit 1 ;;
+        esac
+    # With the stub, for every step after this one: its compose file on top of compose.yml, and B2C_STUB for the tests.
+    # The B2C secret and the test user are set on each step that needs them, from the inputs or, with the stub, its
+    # synthetic values (any password signs in to the stub).
+    - name: Use the B2C stub
+      if: inputs.b2c == 'stub'
+      shell: bash
+      run: |
+        echo "COMPOSE_FILE=compose.yml:compose.b2c-stub.yml" >> "$GITHUB_ENV"
+        echo "B2C_STUB=true" >> "$GITHUB_ENV"
     - uses: actions/checkout@v4
       with:
         repository: DEFRA/waste-submit-journey-tests
@@ -56,11 +83,13 @@ runs:
         npm ci
         npx playwright install --with-deps chromium
       shell: bash
-    - name: Start docker compose (the frontend, a stub of its API, the HTTPS proxy and OWASP ZAP)
+    - name: Start docker compose (the frontend, a stub of its API, the HTTPS proxy and OWASP ZAP, and the B2C stub with b2c stub)
       shell: bash
       env:
         WASTE_SUBMIT_REG_PACKAGING_FE: ${{ inputs.waste-submit-reg-packaging-fe }}
-        WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET: ${{ inputs.b2c-client-secret }}
+        WASTE_SUBMIT_STUBS: ${{ inputs.waste-submit-stubs }}
+        # compose.yml requires it; with the stub, compose.b2c-stub.yml replaces it, so a placeholder does.
+        WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET: ${{ inputs.b2c == 'stub' && 'unused-with-the-b2c-stub' || inputs.b2c-client-secret }}
       run: docker compose up --wait --wait-timeout 300 -d --quiet-pull
     # frontend: every frontend test, accessibility included, through ZAP, so the run also fails on any High or Medium
     # security alert ZAP finds (test/security). accessibility: the @accessibility tests only, not through ZAP, as on
@@ -69,11 +98,12 @@ runs:
       shell: bash
       env:
         PROFILE: ${{ inputs.profile }}
-        EPR_USER_EMAIL: ${{ inputs.user-email }}
-        EPR_USER_PASSWORD: ${{ inputs.user-password }}
+        EPR_USER_EMAIL: ${{ inputs.b2c == 'stub' && 'tester@example.com' || inputs.user-email }}
+        EPR_USER_PASSWORD: ${{ inputs.b2c == 'stub' && 'any-password' || inputs.user-password }}
       run: |
         if [ "$PROFILE" = "accessibility" ]; then
-          npm run test:accessibility
+          # Without ZAP, playwright.config.js would default to epr-local-environment's port, so name compose.yml's.
+          FRONTEND_URL=https://localhost:3000 npm run test:accessibility
         else
           ZAP_URL=http://localhost:8080 npm test
         fi
@@ -86,7 +116,8 @@ runs:
       if: always()
       env:
         WASTE_SUBMIT_REG_PACKAGING_FE: ${{ inputs.waste-submit-reg-packaging-fe }}
-        WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET: ${{ inputs.b2c-client-secret }}
+        WASTE_SUBMIT_STUBS: ${{ inputs.waste-submit-stubs }}
+        WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET: ${{ inputs.b2c == 'stub' && 'unused-with-the-b2c-stub' || inputs.b2c-client-secret }}
       run: |
         docker compose logs > logs.txt
         docker ps
@@ -95,17 +126,17 @@ runs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: allure-report
+        name: ${{ inputs.b2c == 'stub' && 'allure-report-stub' || 'allure-report' }}
         path: ./allure-report
     - name: Upload ZAP report
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: zap-report
+        name: ${{ inputs.b2c == 'stub' && 'zap-report-stub' || 'zap-report' }}
         path: ./zap-report
     - name: Upload docker compose logs
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: docker-compose-logs
+        name: ${{ inputs.b2c == 'stub' && 'docker-compose-logs-stub' || 'docker-compose-logs' }}
         path: ./logs.txt

@@ -90,6 +90,15 @@ const apiProjects = apiUrl
     ]
   : []
 
+// B2C stub mode (compose.b2c-stub.yml): the frontend sends the browser to the stub by its compose service name. Through
+// ZAP, ZAP resolves it in compose's network; without ZAP, the browser on this machine maps it to 127.0.0.1, where the
+// stub's port is published. A real tenant needs neither.
+const B2C_STUB_HOST = 'waste-submit-stubs'
+const launchOptions =
+  process.env.B2C_STUB === 'true'
+    ? { args: [`--host-resolver-rules=MAP ${B2C_STUB_HOST} 127.0.0.1`] }
+    : {}
+
 // sign-in signs the test user in through Azure AD B2C once and saves the browser's cookies; the journey tests start
 // from them (test/auth/sign-in.setup.js). With ZAP, sign-in runs after zap-setup, so the new ZAP session sees it.
 const frontendProjects = frontend
@@ -99,12 +108,16 @@ const frontendProjects = frontend
         name: 'sign-in',
         testDir: './test/auth',
         testMatch: 'sign-in.setup.js',
-        use: { ...devices['Desktop Chrome'] },
+        use: { ...devices['Desktop Chrome'], launchOptions },
         dependencies: zapUrl ? ['zap-setup'] : []
       },
       {
         name: 'chromium',
-        use: { ...devices['Desktop Chrome'], storageState: SIGNED_IN_STATE },
+        use: {
+          ...devices['Desktop Chrome'],
+          launchOptions,
+          storageState: SIGNED_IN_STATE
+        },
         dependencies: ['sign-in']
       }
     ]
