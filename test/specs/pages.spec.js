@@ -35,26 +35,129 @@ test.describe('the pages a user can reach', () => {
 
     await expect(cookiesPage.successBanner).toBeVisible()
     await expect(cookiesPage.analyticsOption('Yes')).toBeChecked()
+    await expect(new CookieBanner(page).banner).toBeHidden()
   })
 
-  test('accepting analytics cookies from the banner', async ({ page }) => {
+  // The banner shows its message before the choice is saved, so each waits for the save, then checks the banner has
+  // gone from the next page.
+  for (const [choice, message] of [
+    ['accept', 'acceptedMessage'],
+    ['reject', 'rejectedMessage']
+  ]) {
+    test(`choosing to ${choice} analytics cookies from the banner saves the choice and hides the banner`, async ({
+      page
+    }) => {
+      const aboutPage = new AboutPage(page)
+      const cookieBanner = new CookieBanner(page)
+      await aboutPage.open()
+
+      const saved = await cookieBanner.chooseAndWaitForSave(choice)
+
+      await expect(cookieBanner[message]).toBeVisible()
+      expect(saved.status(), 'the frontend saves the choice').toBe(200)
+      await new Page(page).open('/')
+      await expect(cookieBanner.banner).toBeHidden()
+    })
+  }
+
+  test('hiding the message after choosing from the banner', async ({
+    page
+  }) => {
     const aboutPage = new AboutPage(page)
     const cookieBanner = new CookieBanner(page)
-
     await aboutPage.open()
     await cookieBanner.accept()
 
-    await expect(cookieBanner.acceptedMessage).toBeVisible()
+    await cookieBanner.hide()
+
+    await expect(cookieBanner.banner).toBeHidden()
   })
 
-  test('rejecting analytics cookies from the banner', async ({ page }) => {
-    const aboutPage = new AboutPage(page)
-    const cookieBanner = new CookieBanner(page)
+  test.describe('Google Tag Manager', () => {
+    const GTM = 'https://www.googletagmanager.com'
 
-    await aboutPage.open()
-    await cookieBanner.reject()
+    // Answer Google Tag Manager here, so no test sends analytics to a real container, in any environment.
+    test.beforeEach(async ({ page }) => {
+      await page.route(`${GTM}/**`, (route) =>
+        route.fulfill({ contentType: 'text/javascript', body: '' })
+      )
+    })
 
-    await expect(cookieBanner.rejectedMessage).toBeVisible()
+    test('accepting analytics cookies from the banner loads Google Tag Manager without reloading the page', async ({
+      page
+    }) => {
+      const aboutPage = new AboutPage(page)
+      const cookieBanner = new CookieBanner(page)
+      await aboutPage.open()
+      const gtmKey = await cookieBanner.gtmKey()
+      // eslint-disable-next-line playwright/no-skipped-test -- CDP dev has no container; test has a real one
+      test.skip(!gtmKey, 'no Google Tag Manager container in this environment')
+      const tagManager = page.locator(
+        `script[src="${GTM}/gtm.js?id=${gtmKey}"]`
+      )
+      await expect(tagManager).toHaveCount(0)
+      let reloaded = false
+      page.on('framenavigated', (frame) => {
+        if (frame === page.mainFrame()) reloaded = true
+      })
+
+      const [loaded] = await Promise.all([
+        page.waitForRequest((request) =>
+          request.url().startsWith(`${GTM}/gtm.js`)
+        ),
+        cookieBanner.accept()
+      ])
+
+      expect(new URL(loaded.url()).searchParams.get('id')).toBe(gtmKey)
+      await expect(tagManager).toHaveCount(1)
+      expect(reloaded, 'the page is not reloaded').toBe(false)
+    })
+
+    test('rejecting analytics cookies from the banner deletes Google Analytics cookies and does not load Google Tag Manager', async ({
+      page
+    }) => {
+      const aboutPage = new AboutPage(page)
+      const cookieBanner = new CookieBanner(page)
+      await aboutPage.open()
+      // As Google Analytics would have set it, had the user accepted before.
+      await page.context().addCookies([
+        {
+          name: '_ga',
+          value: 'GA1.1.123456789.1700000000',
+          domain: new URL(page.url()).hostname,
+          path: '/'
+        }
+      ])
+      const tagManagerRequests = []
+      page.on('request', (request) => {
+        if (request.url().startsWith(GTM)) tagManagerRequests.push(request)
+      })
+
+      await cookieBanner.chooseAndWaitForSave('reject')
+
+      const cookies = await page.context().cookies()
+      expect(cookies.map(({ name }) => name)).not.toContain('_ga')
+      expect(tagManagerRequests).toHaveLength(0)
+    })
+  })
+
+  test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false })
+
+    for (const choice of ['accept', 'reject']) {
+      test(`choosing to ${choice} analytics cookies from the banner returns to the page with the banner gone`, async ({
+        page
+      }) => {
+        const aboutPage = new AboutPage(page)
+        const cookieBanner = new CookieBanner(page)
+        await aboutPage.open()
+
+        await cookieBanner[choice]()
+
+        await expect(page).toHaveURL(/\/about$/)
+        await expect(cookieBanner.banner).toBeHidden()
+      })
+    }
   })
 
   test('the report packaging data page lists the periods to report for', async ({
