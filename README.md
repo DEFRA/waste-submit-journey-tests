@@ -318,7 +318,7 @@ ZAP runs in Docker, from this repo's `compose.yml`, along with the frontend and 
 (regulator profile), or the frontend's own `npm run dev`.
 
 ```bash
-docker compose up -d --wait   # the frontend and its HTTPS proxy, ZAP, Redis, MongoDB, LocalStack
+docker compose up -d --wait   # the frontend, a stub of its API, the HTTPS proxy, ZAP, Redis, MongoDB, LocalStack
 npm run test:security         # the journey tests (not @accessibility) through ZAP, then the alert check
 docker compose down           # when you're done
 ```
@@ -380,9 +380,11 @@ the evidence and the fix.
 ## On GitHub
 
 GitHub can't reach CDP environments, so `.github/workflows/journey-tests.yml` runs the tests against the frontend's
-Docker Hub image started from `compose.yml`, the `frontend` profile through OWASP ZAP. Only the frontend is in
-`compose.yml`, so the API checks can't run on GitHub: the action takes a `profile` input of `frontend` (the default)
-or `accessibility`, and refuses `api`. Locally: `docker compose up -d --wait` then
+Docker Hub image started from `compose.yml`, the `frontend` profile through OWASP ZAP. `compose.yml` has the frontend
+and a stub of its API (`docker/wiremock/mappings`), not the API itself. So the frontend's pages get canned answers
+there, and the real frontend-to-API path is tested when the suite runs in CDP. When a page calls another API endpoint,
+or the API's response changes, update the stub. The API checks can't run on GitHub for the same reason: the action
+takes a `profile` input of `frontend` (the default) or `accessibility`, and refuses `api`. Locally: `docker compose up -d --wait` then
 `ZAP_URL=http://localhost:8080 npm run test:frontend`. A service repo can run them on its pull requests with
 `DEFRA/waste-submit-journey-tests/run-journey-tests@main`, passing the image tag it built as
 `waste-submit-reg-packaging-fe`; `waste-submit-reg-packaging-fe` does, so its pull request check fails on a High or

@@ -1,0 +1,37 @@
+{
+  "Request": {
+    "Path": {
+      "Matchers": [
+        {
+          "Name": "RegexMatcher",
+          "Pattern": "^/submission-periods/packaging-tiles$"
+        }
+      ]
+    },
+    "Methods": ["GET"]
+  },
+  "Response": {
+    "StatusCode": 200,
+    "BodyAsJson": {
+      "items": [
+        {
+          "name": "January to June 2026",
+          "year": 2026,
+          "openingDate": "2026-04-01T00:00:00+01:00",
+          "deadlineDate": "2026-10-01T23:59:00+01:00",
+          "isOpen": true,
+          "dataPeriods": [
+            {
+              "code": "2026-H1",
+              "shortCode": "H1",
+              "description": "January to June 2026",
+              "startDate": "2026-01-01",
+              "endDate": "2026-06-30",
+              "producerSize": "Large"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

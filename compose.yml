@@ -63,6 +63,21 @@ services:
 # Add the services you want to test below.
 #
 ################################################################################
+  # A stub of waste-submit-reg-packaging-api, the frontend's backend, which isn't in this stack. It gives canned
+  # answers to the calls the frontend's pages make (docker/wiremock/mappings). The same image as the Manage Obligations
+  # frontend's integration tests.
+  wiremock:
+    image: sheyenrath/wiremock.net:latest@sha256:3d31cf7a0b5ad8062c9ae1ba36e2355f4b034102bd980217d5003da5effd0e10
+    volumes:
+      - ./docker/wiremock/mappings:/app/__admin/mappings
+    command:
+      - --ReadStaticMappings
+      - "true"
+      - --WatchStaticMappingsInSubdirectories
+      - "true"
+      - --WireMockLogger
+      - WireMockConsoleLogger
+
   waste-submit-reg-packaging-fe:
     image: defradigital/waste-submit-reg-packaging-fe:${WASTE_SUBMIT_REG_PACKAGING_FE:-latest}
     platform: linux/amd64
@@ -85,9 +100,16 @@ services:
       # The browser reaches the frontend over HTTPS (https-proxy), so the redirect URI sent to B2C is https and the
       # OAuth state cookie is Secure.
       - AUTH_COOKIE_SECURE=true
+      # The backend is the wiremock stub. It doesn't check the API key, but the frontend won't call a backend without
+      # a client id and secret, so these are placeholders, not credentials.
+      - WASTE_SUBMIT_REG_PACKAGING_API_BASE_URL=http://wiremock
+      - WASTE_SUBMIT_REG_PACKAGING_API_CLIENT_ID=JourneyTests
+      - WASTE_SUBMIT_REG_PACKAGING_API_CLIENT_SECRET=not-a-secret
     depends_on:
       redis:
         condition: service_healthy
+      wiremock:
+        condition: service_started
     # No published port: everything reaches it through https-proxy, the address B2C sends the browser back to.
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]

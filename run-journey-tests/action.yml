@@ -27,7 +27,8 @@ inputs:
 runs:
   using: "composite"
   steps:
-    # Before anything is started: only the frontend is in compose.yml, and BrowserStack isn't set up here.
+    # Before anything is started: compose.yml has the frontend and a stub of its API, not the API itself, and
+    # BrowserStack isn't set up here.
     - name: Check the profile
       shell: bash
       env:
@@ -55,7 +56,7 @@ runs:
         npm ci
         npx playwright install --with-deps chromium
       shell: bash
-    - name: Start docker compose (the frontend, its HTTPS proxy and OWASP ZAP)
+    - name: Start docker compose (the frontend, a stub of its API, the HTTPS proxy and OWASP ZAP)
       shell: bash
       env:
         WASTE_SUBMIT_REG_PACKAGING_FE: ${{ inputs.waste-submit-reg-packaging-fe }}
