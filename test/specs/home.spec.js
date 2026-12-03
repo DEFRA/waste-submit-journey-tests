@@ -15,7 +15,9 @@ test.describe('waste-submit-reg-packaging-fe is up', () => {
 
     await homePage.open()
 
-    await expect(page).toHaveTitle(/^Home \|/)
+    // "Home | <service>" before waste-submit-reg-packaging-fe#17, "Home - <service> - GOV.UK" after it.
+    // Once #17 has merged, this can check for only the new format.
+    await expect(page).toHaveTitle(/^Home [|-] /)
     await expect(homePage.pageHeading).toHaveText('Home')
   })
 })
