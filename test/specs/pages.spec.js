@@ -144,4 +144,29 @@ test.describe('the pages a user can reach', () => {
     await expect(notFoundPage.pageHeading).toContainText('404')
     await expect(page.getByText('Page not found')).toBeVisible()
   })
+
+  // The banner shows its confirmation as soon as the button is clicked, before the choice is saved, so these wait for
+  // the save and then check the banner has gone from the next page, which only happens if the frontend saved it.
+  for (const choice of ['accept', 'reject']) {
+    test(`choosing to ${choice} analytics cookies from the banner on page not found saves the choice`, async ({
+      page
+    }) => {
+      const notFoundPage = new Page(page)
+      const cookieBanner = new CookieBanner(page)
+      await notFoundPage.open('/this-page-does-not-exist')
+
+      const [saved] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname.endsWith('/cookies')
+        ),
+        cookieBanner[choice]()
+      ])
+
+      expect(saved.status(), 'the frontend saves the choice').toBe(200)
+      await notFoundPage.open('/this-page-does-not-exist')
+      await expect(cookieBanner.banner).toBeHidden()
+    })
+  }
 })
