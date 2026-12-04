@@ -1,5 +1,5 @@
 name: Run Journey Tests on GitHub
-description: Runs these journey tests against waste-submit-reg-packaging-fe in Docker Compose, through OWASP ZAP, signing in through the B2C test tenant or the B2C stub
+description: Runs these journey tests against waste-submit-reg-packaging-fe in Docker Compose, through OWASP ZAP, with waste-submit-stubs as its backend API, signing in through the B2C test tenant or the B2C stub
 
 inputs:
   waste-submit-reg-packaging-fe:
@@ -17,7 +17,7 @@ inputs:
     required: false
     default: tenant
   waste-submit-stubs:
-    description: Image tag of waste-submit-stubs for b2c stub (default latest)
+    description: Image tag of waste-submit-stubs (default latest). It is the frontend's backend API in every run, and Azure AD B2C too with b2c stub
     required: false
   # A composite action can't read the caller's secrets, so the caller passes them in. See the README, Signing in.
   # Required with b2c tenant; b2c stub doesn't use them.
@@ -34,7 +34,8 @@ inputs:
 runs:
   using: "composite"
   steps:
-    # Before anything is started: only the frontend is in compose.yml, and BrowserStack isn't set up here.
+    # Before anything is started: compose.yml has the frontend and a stub of the API, not the API, and BrowserStack
+    # isn't set up here.
     - name: Check the profile and who the frontend signs in through
       shell: bash
       env:
@@ -82,7 +83,7 @@ runs:
         npm ci
         npx playwright install --with-deps chromium
       shell: bash
-    - name: Start docker compose (the frontend, its HTTPS proxy and OWASP ZAP, and the B2C stub with b2c stub)
+    - name: Start docker compose (the frontend, its HTTPS proxy, OWASP ZAP and waste-submit-stubs)
       shell: bash
       env:
         WASTE_SUBMIT_REG_PACKAGING_FE: ${{ inputs.waste-submit-reg-packaging-fe }}

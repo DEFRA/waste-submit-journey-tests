@@ -85,8 +85,15 @@ services:
       # The browser reaches the frontend over HTTPS (https-proxy), so the redirect URI sent to B2C is https and the
       # OAuth state cookie is Secure.
       - AUTH_COOKIE_SECURE=true
+      # The backend API is the stub in waste-submit-stubs (below): there is no deployed API to call from here. The
+      # stub doesn't check the API key, so the client ID and secret only have to be set.
+      - WASTE_SUBMIT_REG_PACKAGING_API_BASE_URL=http://waste-submit-stubs:8085/waste-submit-reg-packaging-api
+      - WASTE_SUBMIT_REG_PACKAGING_API_CLIENT_ID=JourneyTests
+      - WASTE_SUBMIT_REG_PACKAGING_API_CLIENT_SECRET=unused-by-the-stub
     depends_on:
       redis:
+        condition: service_healthy
+      waste-submit-stubs:
         condition: service_healthy
     # No published port: everything reaches it through https-proxy, the address B2C sends the browser back to.
     healthcheck:
@@ -94,6 +101,22 @@ services:
       interval: 3s
       start_period: 2s
       retries: 10
+
+################################################################################
+# Stubs of what the frontend calls (github.com/DEFRA/waste-submit-stubs). Always: waste-submit-reg-packaging-api, so
+# the pages that ask the API something work the same on any day, with no API or database to start. With
+# compose.b2c-stub.yml: Azure AD B2C too. Every value it serves is synthetic.
+  waste-submit-stubs:
+    image: defradigital/waste-submit-stubs:${WASTE_SUBMIT_STUBS:-latest}
+    platform: linux/amd64
+    environment:
+      - ASPNETCORE_URLS=http://+:8085
+    # No published port: only the frontend calls it. compose.b2c-stub.yml publishes it, for the browser.
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8085/health"]
+      interval: 3s
+      start_period: 5s
+      retries: 20
 
 ################################################################################
 # The frontend over HTTPS at https://localhost:3000 (docker/https-proxy/Caddyfile): B2C's test tenant accepts no other
