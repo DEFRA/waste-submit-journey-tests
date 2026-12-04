@@ -455,6 +455,11 @@ Medium security alert. The action uploads the Allure report, the ZAP report and 
 (`allure-report`, `zap-report` and `docker-compose-logs`), with `-stub` on the end of each name for `b2c: stub`, so a
 matrix of both can upload them in one workflow run.
 
+This repo's own pull request check runs them too (`.github/workflows/check-pull-request.yml`, `b2c: stub`, so no
+secrets), with the pull request's tests and action against the latest images of the frontend and waste-submit-stubs. A
+change here, or a stub the tests need that waste-submit-stubs hasn't published yet, fails there before it reaches a
+frontend pull request.
+
 A composite action can't read its caller's secrets, so the caller passes them in as inputs:
 
 ```yaml
