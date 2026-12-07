@@ -455,8 +455,8 @@ Medium security alert. The action uploads the Allure report, the ZAP report and 
 (`allure-report`, `zap-report` and `docker-compose-logs`), with `-stub` on the end of each name for `b2c: stub`, so a
 matrix of both can upload them in one workflow run.
 
-This repo's own pull request check runs them too (`.github/workflows/check-pull-request.yml`, `b2c: stub`, so no
-secrets), with the pull request's tests and action against the latest images of the frontend and waste-submit-stubs. A
+This repo's own pull request check runs them too (`.github/workflows/check-pull-request.yml`, `b2c: stub` and
+`docker-login: false`, so no secrets or credentials), with the pull request's tests and action against the latest images of the frontend and waste-submit-stubs. A
 change here, or a stub the tests need that waste-submit-stubs hasn't published yet, fails there before it reaches a
 frontend pull request.
 
@@ -474,22 +474,46 @@ A composite action can't read its caller's secrets, so the caller passes them in
 
 The `b2c` input chooses who the frontend signs in through: `tenant` (the default), the AZDCUSPOC2 test tenant, which
 needs the three secrets; or `stub`, the B2C stub ([Against the B2C stub](#against-the-b2c-stub)), which needs none and
-adds the ID token checks. `waste-submit-stubs` picks the stubs' image tag, in either case. A frontend can run both on each pull request,
-one proving sign-in through the real tenant and one checking what only the stub can return:
+adds the ID token checks. `waste-submit-stubs` picks the stubs' image tag, in either case.
+
+The action logs in to Docker Hub first unless `docker-login` is `false`. The login assumes the caller's CDP build role,
+so the job needs `id-token: write`, and fetches CDP's Docker Hub token. Every image the tests pull is public, so with
+`docker-login: false` they're pulled anonymously and the job holds no credentials.
+
+A frontend can run both on each pull request, one proving sign-in through the real tenant and one checking what only
+the stub can return. Dependabot pull requests run updated packages' code, so they get neither the secrets nor the
+Docker Hub token: the tenant job is skipped for them, and the stub job never logs in. The two are separate jobs, not a
+matrix, because a skipped matrix job reports its unexpanded name, and a required check of that name would never pass.
+A skipped job counts as passed:
 
 ```yaml
-strategy:
-  matrix:
-    b2c: [tenant, stub]
-steps:
-  - uses: DEFRA/waste-submit-journey-tests/run-journey-tests@main
-    with:
-      waste-submit-reg-packaging-fe: ${{ github.sha }}
-      profile: frontend
-      b2c: ${{ matrix.b2c }}
-      b2c-client-secret: ${{ secrets.WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET }}
-      user-email: ${{ secrets.EPR_USER_EMAIL }}
-      user-password: ${{ secrets.EPR_USER_PASSWORD }}
+journey-tests-stub:
+  name: Run Journey Tests (stub)
+  permissions:
+    contents: read
+  steps:
+    - uses: DEFRA/waste-submit-journey-tests/run-journey-tests@main
+      with:
+        waste-submit-reg-packaging-fe: ${{ github.sha }}
+        profile: frontend
+        b2c: stub
+        docker-login: false
+
+journey-tests-tenant:
+  name: Run Journey Tests (tenant)
+  if: github.event.pull_request.user.login != 'dependabot[bot]'
+  permissions:
+    contents: read
+    id-token: write # the Docker Hub login
+  steps:
+    - uses: DEFRA/waste-submit-journey-tests/run-journey-tests@main
+      with:
+        waste-submit-reg-packaging-fe: ${{ github.sha }}
+        profile: frontend
+        b2c: tenant
+        b2c-client-secret: ${{ secrets.WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET }}
+        user-email: ${{ secrets.EPR_USER_EMAIL }}
+        user-password: ${{ secrets.EPR_USER_PASSWORD }}
 ```
 
 The three secrets are needed in each repository that runs the tests with `b2c: tenant`: this one, for `journey-tests.yml`, and
