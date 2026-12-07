@@ -193,6 +193,10 @@ call:
 They need an API key client of the API with the `read` scope, in `API_CLIENT_ID` and `API_CLIENT_SECRET` (the same
 names as waste-submit-performance-tests). Without them the run fails, rather than skipping the checks.
 
+The packaging file upload endpoints are published too, but aren't checked here: calling them writes to the
+environment's database, and these checks only read. The upload test in `test/specs/pages.spec.js` covers them
+through the frontend.
+
 On CDP the suite calls as its own client, `JourneyTests`, set up per environment (dev, test and perf-test):
 
 1. In the CDP Portal, on the API's secrets: `Acl__Clients__JourneyTests__Secret`, a new random value. Do this first:
@@ -301,7 +305,8 @@ journey tests, both in `test/security/`:
 
 ZAP only sees the pages the tests reach. `test/specs/pages.spec.js` goes to every page and form the frontend has
 (about, cookies, saving cookie settings, the banner's accept and reject, page not found, and the report packaging
-data journey: the periods, the start page in English and Welsh, and confirm period), so the security run covers
+data journey: the periods, the start page in English and Welsh, the upload page, and a file uploaded, checked and
+ready on check your upload), so the security run covers
 them without the `@accessibility` tests. **When the frontend gets a new page or form, add a test for it there**, or
 ZAP never scans it.
 
@@ -508,6 +513,16 @@ In `compose.yml` the frontend's backend API is the waste-submit-reg-packaging-ap
 [waste-submit-stubs](https://github.com/DEFRA/waste-submit-stubs), not the API: there is no deployed API to call from
 GitHub, and the real one would need its database and would answer differently as the dates pass. The stub says the
 backend is healthy, and that the 2026 H1 data period is open, on any day.
+
+The CDP uploader, which a packaging file is uploaded through, is a stub there too. `docker/https-proxy/Caddyfile`
+sends `/upload-and-scan` on the frontend's address to it, as the CDP platform sends it to the real uploader. The stub
+keeps no file. The API stub then says the file is being checked for three seconds, and after that is valid.
+
+- **The upload test also runs against a deployed frontend**, where the file goes through the real CDP uploader into
+  the environment's S3 bucket, and adds a packaging submission for the frontend's placeholder organisation. It
+  needs the frontend's uploader and bucket settings in that environment.
+- **Not covered here:** a file the uploader rejects, and the form sent with no file. The stubs can't play those;
+  the frontend's own tests cover them.
 
 - **A page that calls a new API route needs that route stubbed first.** Until it is, the stub answers `501` and the
   page shows "Sorry, there is a problem with the service". Add the route in waste-submit-stubs (its

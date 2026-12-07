@@ -6,6 +6,7 @@ import { CookiesPage } from '#page-objects/cookies.page.js'
 import { HomePage } from '#page-objects/home.page.js'
 import { Page } from '#page-objects/page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
+import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { expectNoAccessibilityViolations } from '#support/accessibility.js'
 
@@ -94,15 +95,37 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await expectNoAccessibilityViolations(page)
   })
 
-  test('confirm the period to report for', async ({ page }) => {
-    const startPage = new ReportPackagingDataStartPage(page)
+  test('upload packaging data page', async ({ page }) => {
+    const uploadPage = new ReportPackagingDataUploadPage(page)
 
-    await startPage.open()
-    await startPage.startNowButton().click()
+    await uploadPage.open()
 
-    await expect(startPage.pageHeading).toHaveText(
-      'Do you want to report packaging data for January to June 2026 (H1)?'
+    await expect(uploadPage.pageHeading).toHaveText('Upload packaging data')
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('checking packaging data file page', async ({ page }) => {
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+
+    await uploadPage.holdTheCheckingPage()
+    await uploadPage.open()
+    await uploadPage.upload()
+
+    await expect(uploadPage.pageHeading).toHaveText(
+      'Checking packaging data file'
     )
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('check your upload page', async ({ page }) => {
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+
+    await uploadPage.open()
+    await uploadPage.upload()
+
+    await expect(uploadPage.pageHeading).toHaveText('Check your upload', {
+      timeout: 60_000
+    })
     await expectNoAccessibilityViolations(page)
   })
 

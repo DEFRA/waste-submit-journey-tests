@@ -11,5 +11,15 @@
 
 https://localhost:3000 {
 	tls internal
-	reverse_proxy waste-submit-reg-packaging-fe:3000
+
+	# A packaging file is posted to /upload-and-scan on the frontend's own address, which CDP routes to the CDP
+	# uploader. Here that is the stub of it in waste-submit-stubs.
+	handle /upload-and-scan/* {
+		rewrite * /cdp-uploader{uri}
+		reverse_proxy waste-submit-stubs:8085
+	}
+
+	handle {
+		reverse_proxy waste-submit-reg-packaging-fe:3000
+	}
 }

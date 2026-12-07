@@ -90,6 +90,10 @@ services:
       - WASTE_SUBMIT_REG_PACKAGING_API_BASE_URL=http://waste-submit-stubs:8085/waste-submit-reg-packaging-api
       - WASTE_SUBMIT_REG_PACKAGING_API_CLIENT_ID=JourneyTests
       - WASTE_SUBMIT_REG_PACKAGING_API_CLIENT_SECRET=unused-by-the-stub
+      # The CDP uploader, which a packaging file is uploaded through, is a stub in waste-submit-stubs too. It stores
+      # nothing, so the bucket only has to be set. The browser posts the file through https-proxy, as CDP routes it.
+      - CDP_UPLOADER_URL=http://waste-submit-stubs:8085/cdp-uploader
+      - CDP_UPLOADER_S3_BUCKET=unused-by-the-stub
     depends_on:
       redis:
         condition: service_healthy
