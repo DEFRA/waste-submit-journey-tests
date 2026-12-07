@@ -4,12 +4,22 @@ on:
   pull_request:
     branches:
       - main
+    # Not edited: a title or description change doesn't change the code, and Dependabot rewrites its descriptions.
     types:
       - opened
-      - edited
       - reopened
       - synchronize
       - ready_for_review
+
+# Read-only for every job. GitHub only makes the token read-only by itself when Dependabot starts the run, not when
+# someone pushes to or updates a Dependabot branch, and these jobs run the pull request's packages.
+permissions:
+  contents: read
+
+# A newer push replaces a run still going for the same pull request.
+concurrency:
+  group: check-pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   cdp-workflows:
@@ -29,16 +39,18 @@ jobs:
       - run: npm run lint
       - run: npm run test:unit
 
+      # The CDP Portal runs the tests from this image, so a change to the Dockerfile, such as Dependabot moving the
+      # Node base image, is built here before it merges. .nvmrc, which the steps above use, isn't moved with it.
+      - name: Build the test suite image
+        run: docker build .
+
   # This branch's tests and action, against the frontend's latest image and waste-submit-stubs' latest image, through
   # OWASP ZAP, as a frontend pull request runs them. With the B2C stub, so it needs no secrets: it catches a change
   # here, or a stub the tests need that waste-submit-stubs hasn't published, before a frontend pull request does.
-  # Without the Docker Hub login, so the job holds no credentials either: the images are public. That keeps it safe for
-  # Dependabot pull requests, which run updated packages' code.
+  # The action doesn't log in to Docker Hub (docker-login defaults to false), so the job holds no credentials either.
   journey-tests:
     name: Run Journey Tests (stub)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       # Checked out where the action checks out the tests, so its own checkout of the same commit keeps action.yml
       # for its post steps.
@@ -53,4 +65,3 @@ jobs:
           journey-tests-ref: ${{ github.event.pull_request.head.sha }}
           profile: frontend
           b2c: stub
-          docker-login: false
