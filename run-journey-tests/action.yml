@@ -30,6 +30,10 @@ inputs:
   user-password:
     description: The B2C test user's password (the caller's EPR_USER_PASSWORD). Required with b2c tenant
     required: false
+  docker-login:
+    description: Whether to log in to Docker Hub first (default true). The login assumes the caller's CDP build role, so the job needs id-token write, and fetches CDP's Docker Hub token. Every image the tests pull is public, so false pulls them anonymously and the job needs no AWS role or token. Dependabot pull requests should use false.
+    required: false
+    default: "true"
 
 runs:
   using: "composite"
@@ -72,6 +76,7 @@ runs:
         ref: ${{ inputs.journey-tests-ref }}
 
     - name: Docker Login
+      if: inputs.docker-login == 'true'
       uses: DEFRA/cdp-build-action/docker-login@main
 
     - uses: actions/setup-node@v4

@@ -32,12 +32,13 @@ jobs:
   # This branch's tests and action, against the frontend's latest image and waste-submit-stubs' latest image, through
   # OWASP ZAP, as a frontend pull request runs them. With the B2C stub, so it needs no secrets: it catches a change
   # here, or a stub the tests need that waste-submit-stubs hasn't published, before a frontend pull request does.
+  # Without the Docker Hub login, so the job holds no credentials either: the images are public. That keeps it safe for
+  # Dependabot pull requests, which run updated packages' code.
   journey-tests:
     name: Run Journey Tests (stub)
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # the action's Docker Hub login assumes this repo's CDP build role
     steps:
       # Checked out where the action checks out the tests, so its own checkout of the same commit keeps action.yml
       # for its post steps.
@@ -52,3 +53,4 @@ jobs:
           journey-tests-ref: ${{ github.event.pull_request.head.sha }}
           profile: frontend
           b2c: stub
+          docker-login: false
