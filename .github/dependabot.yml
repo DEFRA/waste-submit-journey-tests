@@ -1,0 +1,81 @@
+version: 2
+
+updates:
+  # Update npm packages
+  - package-ecosystem: npm
+    directory: /
+    open-pull-requests-limit: 10
+
+    # Only versions at least 7 days old, as min-release-age=7 in .npmrc requires: npm ci
+    # rejects anything newer. Security updates don't wait.
+    cooldown:
+      default-days: 7
+
+    # Group related packages into shared PRs. A package goes in the first group it matches.
+    groups:
+      # Security updates in one PR, whichever packages they touch.
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
+
+      playwright:
+        patterns:
+          - '@axe-core/playwright'
+          - '@playwright/test'
+          - 'allure-*'
+          - 'eslint-plugin-playwright'
+
+      lint:
+        patterns:
+          - '@eslint/js'
+          - 'eslint'
+          - 'eslint-*'
+          - 'prettier'
+
+    # Schedule run every Monday, local time
+    schedule:
+      interval: weekly
+      time: '10:30'
+      timezone: 'Europe/London'
+
+    versioning-strategy: increase
+
+    allow:
+      # Include direct package.json updates
+      - dependency-type: direct
+
+  # Update the Node base image. Node stays on 24, as package.json's engines field says.
+  - package-ecosystem: docker
+    directory: /
+
+    cooldown:
+      default-days: 7
+
+    ignore:
+      - dependency-name: 'node'
+        update-types: ['version-update:semver-major']
+
+    # Schedule run every Monday, local time
+    schedule:
+      interval: weekly
+      time: '10:30'
+      timezone: 'Europe/London'
+
+  # Update GitHub Actions, in one PR
+  - package-ecosystem: github-actions
+    directory: /
+
+    cooldown:
+      default-days: 7
+
+    groups:
+      actions:
+        patterns:
+          - '*'
+
+    # Schedule run every Monday, local time
+    schedule:
+      interval: weekly
+      time: '10:30'
+      timezone: 'Europe/London'
