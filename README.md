@@ -456,9 +456,10 @@ Medium security alert. The action uploads the Allure report, the ZAP report and 
 matrix of both can upload them in one workflow run.
 
 This repo's own pull request check runs them too (`.github/workflows/check-pull-request.yml`, `b2c: stub`, so no
-secrets), with the pull request's tests and action against the latest images of the frontend and waste-submit-stubs. A
-change here, or a stub the tests need that waste-submit-stubs hasn't published yet, fails there before it reaches a
-frontend pull request.
+secrets), with the pull request's tests and action against the frontend and the latest image of waste-submit-stubs. The
+frontend is built from `waste-submit-reg-packaging-fe`'s branch with the pull request's branch name when there is one,
+and is its latest image otherwise. A change here, or a stub the tests need that waste-submit-stubs hasn't published yet,
+fails there before it reaches a frontend pull request.
 
 A composite action can't read its caller's secrets, so the caller passes them in as inputs:
 
@@ -496,8 +497,10 @@ The three secrets are needed in each repository that runs the tests with `b2c: t
 `waste-submit-reg-packaging-fe`. Organisation-level Actions secrets, limited to those repositories, save setting them
 twice. Pull requests from forks don't get secrets, so their journey tests fail at sign-in.
 
-To run a frontend change against changed tests before either merges, give both branches the same name: the frontend's
-pull request check uses this repo's branch of that name when there is one (`journey-tests-ref`), and `main` otherwise.
+To run a frontend change against changed tests before either merges, give both branches the same name. The frontend's
+pull request check uses this repo's branch of that name when there is one (`journey-tests-ref`), and `main` otherwise;
+this repo's pull request check builds the frontend from its branch of that name, and uses its latest image otherwise. So
+both pull requests test the same pair, and both can pass before either merges.
 
 On CDP, add `EPR_USER_EMAIL` and `EPR_USER_PASSWORD` on the test suite's page in the Portal, Secrets tab. The deployed
 frontends have their own B2C settings, so the tests need nothing else there.
