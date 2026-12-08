@@ -90,6 +90,9 @@ services:
       - WASTE_SUBMIT_REG_PACKAGING_API_BASE_URL=http://waste-submit-stubs:8085/waste-submit-reg-packaging-api
       - WASTE_SUBMIT_REG_PACKAGING_API_CLIENT_ID=JourneyTests
       - WASTE_SUBMIT_REG_PACKAGING_API_CLIENT_SECRET=unused-by-the-stub
+      # A made-up Google Tag Manager container, so the banner has one to load when the user accepts analytics cookies.
+      # The test that checks it answers gtm.js itself (pages.spec.js), so nothing reaches Google from it.
+      - GOOGLE_TAG_MANAGER_KEY=GTM-JOURNEYTEST
     depends_on:
       redis:
         condition: service_healthy
