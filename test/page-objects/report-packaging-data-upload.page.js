@@ -45,7 +45,8 @@ class ReportPackagingDataUploadPage extends Page {
   // under a check that takes a moment, such as the accessibility scan. This keeps it still.
   holdTheCheckingPage() {
     return this.page.route(
-      '**/report-packaging-data/checking-packaging-data-file',
+      // Its address ends with the upload's reference, ?upload=.
+      '**/report-packaging-data/checking-packaging-data-file?*',
       async (route) => {
         const response = await route.fetch()
         const body = (await response.text()).replace(
