@@ -44,9 +44,15 @@ jobs:
       - name: Build the test suite image
         run: docker build .
 
-  # This branch's tests and action, against the frontend's latest image and waste-submit-stubs' latest image, through
-  # OWASP ZAP, as a frontend pull request runs them. With the B2C stub, so it needs no secrets: it catches a change
-  # here, or a stub the tests need that waste-submit-stubs hasn't published, before a frontend pull request does.
+  # This branch's tests and action, through OWASP ZAP, as a frontend pull request runs them. With the B2C stub, so it
+  # needs no secrets: it catches a change here, or a stub the tests need that waste-submit-stubs hasn't published,
+  # before a frontend pull request does.
+  #
+  # The frontend is the one its pull request would be tested with: when waste-submit-reg-packaging-fe has a branch with
+  # this PR's branch name, its image is built from that branch, as the frontend's own pull request check builds it;
+  # otherwise the frontend's latest image (main). So tests for a frontend change that hasn't merged pass here too.
+  # waste-submit-stubs is always its latest image.
+  #
   # The action doesn't log in to Docker Hub (docker-login defaults to false), so the job holds no credentials either.
   journey-tests:
     name: Run Journey Tests (stub)
@@ -59,9 +65,48 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
 
+      # Pinned to the commit found here, so the image matches what was listed if the branch moves during the run.
+      - name: Find the frontend's branch
+        id: frontend
+        env:
+          BRANCH: ${{ github.head_ref }}
+          REPO: https://github.com/DEFRA/waste-submit-reg-packaging-fe.git
+        run: |
+          set +e
+          found=$(git ls-remote --exit-code --heads "$REPO" "refs/heads/$BRANCH")
+          status=$?
+          set -e
+          case "$status" in
+            0)
+              sha=$(echo "$found" | cut -f1)
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              echo "::notice::Frontend built from waste-submit-reg-packaging-fe $BRANCH at ${sha:0:7}" ;;
+            2) echo "::notice::Frontend from its latest image: waste-submit-reg-packaging-fe has no branch $BRANCH" ;;
+            *) echo "::error::Couldn't list the branches of waste-submit-reg-packaging-fe (git ls-remote exit $status)"; exit 1 ;;
+          esac
+
+      # In a folder of its own, built, then removed: the action's checkout of this repo would clean it away anyway.
+      - name: Check out the frontend's branch
+        if: steps.frontend.outputs.sha
+        uses: actions/checkout@v4
+        with:
+          repository: DEFRA/waste-submit-reg-packaging-fe
+          ref: ${{ steps.frontend.outputs.sha }}
+          path: frontend-under-test
+
+      - name: Build the frontend's image
+        if: steps.frontend.outputs.sha
+        env:
+          SHA: ${{ steps.frontend.outputs.sha }}
+        run: |
+          docker build --tag "defradigital/waste-submit-reg-packaging-fe:$SHA" frontend-under-test
+          rm -rf frontend-under-test
+
       - name: Run the journey tests
         uses: ./run-journey-tests
         with:
           journey-tests-ref: ${{ github.event.pull_request.head.sha }}
+          # Empty, without a frontend branch: the action then uses the latest image.
+          waste-submit-reg-packaging-fe: ${{ steps.frontend.outputs.sha }}
           profile: frontend
           b2c: stub

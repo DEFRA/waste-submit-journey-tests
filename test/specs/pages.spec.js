@@ -6,6 +6,7 @@ import { CookiesPage } from '#page-objects/cookies.page.js'
 import { Page } from '#page-objects/page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
+import { COOKIES } from '#support/security.js'
 
 // Every page and form a user can reach on the frontend, beyond the home page (home.spec.js). Besides checking each
 // works, they're what the security scan sees: ZAP only scans the pages the tests visit, and npm run test:security
@@ -35,26 +36,150 @@ test.describe('the pages a user can reach', () => {
 
     await expect(cookiesPage.successBanner).toBeVisible()
     await expect(cookiesPage.analyticsOption('Yes')).toBeChecked()
+    await expect(new CookieBanner(page).banner).toBeHidden()
   })
 
-  test('accepting analytics cookies from the banner', async ({ page }) => {
+  // The banner shows its message before the choice is saved, so each waits for the save, then checks the banner has
+  // gone from the next page.
+  for (const [choice, message] of [
+    ['accept', 'acceptedMessage'],
+    ['reject', 'rejectedMessage']
+  ]) {
+    test(`choosing to ${choice} analytics cookies from the banner saves the choice and hides the banner`, async ({
+      page
+    }) => {
+      const aboutPage = new AboutPage(page)
+      const cookieBanner = new CookieBanner(page)
+      await aboutPage.open()
+
+      const saved = await cookieBanner.chooseAndWaitForSave(choice)
+
+      await expect(cookieBanner[message]).toBeVisible()
+      expect(saved.status(), 'the frontend saves the choice').toBe(200)
+      await new Page(page).open('/')
+      await expect(cookieBanner.banner).toBeHidden()
+    })
+  }
+
+  test('hiding the message after choosing from the banner', async ({
+    page
+  }) => {
     const aboutPage = new AboutPage(page)
     const cookieBanner = new CookieBanner(page)
-
     await aboutPage.open()
     await cookieBanner.accept()
 
-    await expect(cookieBanner.acceptedMessage).toBeVisible()
+    await cookieBanner.hide()
+
+    await expect(cookieBanner.banner).toBeHidden()
   })
 
-  test('rejecting analytics cookies from the banner', async ({ page }) => {
-    const aboutPage = new AboutPage(page)
+  // As when sign-in returns a user to a page in a folder, so it's the first page to set the cookie choice. The signed-in
+  // state already has one from the home page, so the test removes it. Without Path=/ on the cookie, the browser keeps
+  // that first, unconfirmed copy for the folder, sends it alongside the user's choice, and the banner comes back there.
+  test('the banner stays hidden in a folder after choosing from the banner on its first page', async ({
+    page,
+    context
+  }) => {
+    const startPage = new ReportPackagingDataStartPage(page)
     const cookieBanner = new CookieBanner(page)
+    await context.clearCookies({ name: COOKIES.consent.name })
+    await startPage.open()
 
-    await aboutPage.open()
-    await cookieBanner.reject()
+    const saved = await cookieBanner.chooseAndWaitForSave('accept')
 
-    await expect(cookieBanner.rejectedMessage).toBeVisible()
+    expect(saved.status(), 'the frontend saves the choice').toBe(200)
+    await new ReportPackagingDataPage(page).open()
+    await expect(cookieBanner.banner).toBeHidden()
+    await startPage.open()
+    await expect(cookieBanner.banner).toBeHidden()
+  })
+
+  test.describe('Google Tag Manager', () => {
+    const GTM = 'https://www.googletagmanager.com'
+
+    // Answer Google Tag Manager here, so no test sends analytics to a real container, in any environment.
+    test.beforeEach(async ({ page }) => {
+      await page.route(`${GTM}/**`, (route) =>
+        route.fulfill({ contentType: 'text/javascript', body: '' })
+      )
+    })
+
+    test('accepting analytics cookies from the banner loads Google Tag Manager without reloading the page', async ({
+      page
+    }) => {
+      const aboutPage = new AboutPage(page)
+      const cookieBanner = new CookieBanner(page)
+      await aboutPage.open()
+      const gtmKey = await cookieBanner.gtmKey()
+      // eslint-disable-next-line playwright/no-skipped-test -- CDP dev has no container; test has a real one
+      test.skip(!gtmKey, 'no Google Tag Manager container in this environment')
+      const tagManager = page.locator(
+        `script[src="${GTM}/gtm.js?id=${gtmKey}"]`
+      )
+      await expect(tagManager).toHaveCount(0)
+      let reloaded = false
+      page.on('framenavigated', (frame) => {
+        if (frame === page.mainFrame()) reloaded = true
+      })
+
+      const [loaded] = await Promise.all([
+        page.waitForRequest((request) =>
+          request.url().startsWith(`${GTM}/gtm.js`)
+        ),
+        cookieBanner.accept()
+      ])
+
+      expect(new URL(loaded.url()).searchParams.get('id')).toBe(gtmKey)
+      await expect(tagManager).toHaveCount(1)
+      expect(reloaded, 'the page is not reloaded').toBe(false)
+    })
+
+    test('rejecting analytics cookies from the banner deletes Google Analytics cookies and does not load Google Tag Manager', async ({
+      page
+    }) => {
+      const aboutPage = new AboutPage(page)
+      const cookieBanner = new CookieBanner(page)
+      await aboutPage.open()
+      // As Google Analytics would have set it, had the user accepted before.
+      await page.context().addCookies([
+        {
+          name: '_ga',
+          value: 'GA1.1.123456789.1700000000',
+          domain: new URL(page.url()).hostname,
+          path: '/'
+        }
+      ])
+      const tagManagerRequests = []
+      page.on('request', (request) => {
+        if (request.url().startsWith(GTM)) tagManagerRequests.push(request)
+      })
+
+      await cookieBanner.chooseAndWaitForSave('reject')
+
+      const cookies = await page.context().cookies()
+      expect(cookies.map(({ name }) => name)).not.toContain('_ga')
+      expect(tagManagerRequests).toHaveLength(0)
+    })
+  })
+
+  test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false })
+
+    for (const choice of ['accept', 'reject']) {
+      test(`choosing to ${choice} analytics cookies from the banner returns to the page with the banner gone`, async ({
+        page
+      }) => {
+        const aboutPage = new AboutPage(page)
+        const cookieBanner = new CookieBanner(page)
+        await aboutPage.open()
+
+        await cookieBanner[choice]()
+
+        await expect(page).toHaveURL(/\/about$/)
+        await expect(cookieBanner.banner).toBeHidden()
+      })
+    }
   })
 
   test('the report packaging data page lists the periods to report for', async ({
@@ -144,4 +269,29 @@ test.describe('the pages a user can reach', () => {
     await expect(notFoundPage.pageHeading).toContainText('404')
     await expect(page.getByText('Page not found')).toBeVisible()
   })
+
+  // The banner shows its confirmation as soon as the button is clicked, before the choice is saved, so these wait for
+  // the save and then check the banner has gone from the next page, which only happens if the frontend saved it.
+  for (const choice of ['accept', 'reject']) {
+    test(`choosing to ${choice} analytics cookies from the banner on page not found saves the choice`, async ({
+      page
+    }) => {
+      const notFoundPage = new Page(page)
+      const cookieBanner = new CookieBanner(page)
+      await notFoundPage.open('/this-page-does-not-exist')
+
+      const [saved] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname.endsWith('/cookies')
+        ),
+        cookieBanner[choice]()
+      ])
+
+      expect(saved.status(), 'the frontend saves the choice').toBe(200)
+      await notFoundPage.open('/this-page-does-not-exist')
+      await expect(cookieBanner.banner).toBeHidden()
+    })
+  }
 })
