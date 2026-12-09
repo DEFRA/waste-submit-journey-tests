@@ -7,7 +7,6 @@ import {
   selectedProfile
 } from './test/support/profile.js'
 import { SIGNED_IN_STATE } from './test/support/sign-in.js'
-import { COMPOSE_FRONTEND_URL } from './test/support/uploader.js'
 
 // PROFILE chooses what runs: everything, the frontend journeys only, or the API checks only (test/support/profile.js).
 const profile = selectedProfile()
@@ -21,6 +20,7 @@ const zapUrl = frontend ? process.env.ZAP_URL : undefined
 // On CDP the Portal sets ENVIRONMENT (dev, test, perf-test). Locally the frontend runs in epr-local-environment
 // (submit-data profile) on port 8019; FRONTEND_URL overrides either. Scanning locally, ZAP and the frontend both run in
 // this repo's compose.yml, where the frontend is https://localhost:3000 (https-proxy; see the comments there).
+const COMPOSE_FRONTEND_URL = 'https://localhost:3000'
 const baseURL =
   process.env.FRONTEND_URL ||
   (process.env.ENVIRONMENT

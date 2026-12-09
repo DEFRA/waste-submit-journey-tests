@@ -8,7 +8,6 @@ import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-dat
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { COOKIES } from '#support/security.js'
-import { hasRealUploader, NEEDS_REAL_UPLOADER } from '#support/uploader.js'
 
 // Every page and form a user can reach on the frontend, beyond the home page (home.spec.js). Besides checking each
 // works, they're what the security scan sees: ZAP only scans the pages the tests visit, and npm run test:security
@@ -277,11 +276,8 @@ test.describe('the pages a user can reach', () => {
   })
 
   test('uploading without choosing a file shows an error on the upload page', async ({
-    page,
-    baseURL
+    page
   }) => {
-    // eslint-disable-next-line playwright/no-skipped-test -- compose.yml's uploader stub can't play a form sent with no file
-    test.skip(!hasRealUploader(baseURL), NEEDS_REAL_UPLOADER)
     const uploadPage = new ReportPackagingDataUploadPage(page)
 
     await uploadPage.open()

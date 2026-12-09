@@ -9,7 +9,6 @@ import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-dat
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { expectNoAccessibilityViolations } from '#support/accessibility.js'
-import { hasRealUploader, NEEDS_REAL_UPLOADER } from '#support/uploader.js'
 
 // One test per page and state a user can reach: each checks it's on the right page, then scans it with axe against
 // WCAG 2.2 AA (the EPR Test Strategy's standard). Automated checks find only some issues; the manual checks in the
@@ -107,12 +106,7 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
 
   // The error state: the error summary, and the error message by the file input. The form is sent with no file,
   // the one error a test can cause on demand.
-  test('upload packaging data page, with an error', async ({
-    page,
-    baseURL
-  }) => {
-    // eslint-disable-next-line playwright/no-skipped-test -- compose.yml's uploader stub can't play a form sent with no file
-    test.skip(!hasRealUploader(baseURL), NEEDS_REAL_UPLOADER)
+  test('upload packaging data page, with an error', async ({ page }) => {
     const uploadPage = new ReportPackagingDataUploadPage(page)
 
     await uploadPage.open()
