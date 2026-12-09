@@ -344,7 +344,7 @@ test.describe('the pages a user can reach', () => {
     await submittedPage.welshLink.click()
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText(
+    await expect(submittedPage.whatHappensNextHeading).toHaveText(
       'Beth sy’n digwydd nesaf'
     )
   })

@@ -16,6 +16,13 @@ class ReportPackagingDataSubmittedPage extends Page {
     return this.page.locator('.govuk-panel__body')
   }
 
+  // The page's own, not the cookie banner's or the footer's.
+  get whatHappensNextHeading() {
+    return this.page
+      .getByTestId('app-page-body')
+      .getByRole('heading', { level: 2 })
+  }
+
   get viewStatusLink() {
     return this.page.getByTestId('view-status')
   }
