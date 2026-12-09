@@ -461,13 +461,13 @@ run on GitHub: the action takes a `profile` input of `frontend` (the default) or
 `waste-submit-reg-packaging-fe`; `waste-submit-reg-packaging-fe` does, so its pull request check fails on a High or
 Medium security alert. The action uploads the Allure report, the ZAP report and the Docker Compose logs as artifacts
 (`allure-report`, `zap-report` and `docker-compose-logs`), with `-stub` on the end of each name for `b2c: stub`, so a
-matrix of both can upload them in one workflow run.
+stub run and a tenant run can both upload them in one workflow run.
 
 This repo's own pull request check runs them too (`.github/workflows/check-pull-request.yml`, `b2c: stub`, so no
-secrets), with the pull request's tests and action against the frontend and the latest image of waste-submit-stubs. The
-frontend is built from `waste-submit-reg-packaging-fe`'s branch with the pull request's branch name when there is one,
-and is its latest image otherwise. A change here, or a stub the tests need that waste-submit-stubs hasn't published yet,
-fails there before it reaches a frontend pull request.
+secrets, and no Docker Hub login), with the pull request's tests and action against the frontend and the latest image of
+waste-submit-stubs. The frontend is built from `waste-submit-reg-packaging-fe`'s branch with the pull request's branch
+name when there is one, and is its latest image otherwise. A change here, or a stub the tests need that
+waste-submit-stubs hasn't published yet, fails there before it reaches a frontend pull request.
 
 A composite action can't read its caller's secrets, so the caller passes them in as inputs:
 
@@ -483,23 +483,55 @@ A composite action can't read its caller's secrets, so the caller passes them in
 
 The `b2c` input chooses who the frontend signs in through: `tenant` (the default), the AZDCUSPOC2 test tenant, which
 needs the three secrets; or `stub`, the B2C stub ([Against the B2C stub](#against-the-b2c-stub)), which needs none and
-adds the ID token checks. `waste-submit-stubs` picks the stubs' image tag, in either case. A frontend can run both on each pull request,
-one proving sign-in through the real tenant and one checking what only the stub can return:
+adds the ID token checks. `waste-submit-stubs` picks the stubs' image tag, in either case.
+
+The action pulls its images anonymously. `docker-login: true` logs in to Docker Hub first, but only a runner that
+Docker Hub rate-limits needs it: every image is public, and GitHub-hosted runners aren't rate-limited. The login
+assumes the caller's CDP build role, so the job needs `id-token: write`, and it leaves that role's AWS session and
+CDP's Docker Hub tokens in the environment of every later step, including the tests, which run third-party packages'
+code. Anything but `true` or `false` fails the run.
+
+A frontend can run both on each pull request, one proving sign-in through the real tenant and one checking what only
+the stub can return. Dependabot pull requests run updated packages' code, so they don't get the secrets: the tenant job
+is skipped for them. The two are separate jobs, not a matrix, because a skipped matrix job reports its unexpanded name,
+and a required check of that name would never pass. A skipped job counts as passed. Each job first builds the
+frontend's image from the pull request, tagged with the commit, as `waste-submit-reg-packaging-fe`'s check does:
 
 ```yaml
-strategy:
-  matrix:
-    b2c: [tenant, stub]
-steps:
-  - uses: DEFRA/waste-submit-journey-tests/run-journey-tests@main
-    with:
-      waste-submit-reg-packaging-fe: ${{ github.sha }}
-      profile: frontend
-      b2c: ${{ matrix.b2c }}
-      b2c-client-secret: ${{ secrets.WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET }}
-      user-email: ${{ secrets.EPR_USER_EMAIL }}
-      user-password: ${{ secrets.EPR_USER_PASSWORD }}
+journey-tests-stub:
+  name: Run Journey Tests (stub)
+  runs-on: ubuntu-latest
+  permissions:
+    contents: read
+  steps:
+    # Check out and build the frontend's image here
+    - uses: DEFRA/waste-submit-journey-tests/run-journey-tests@main
+      with:
+        waste-submit-reg-packaging-fe: ${{ github.sha }}
+        profile: frontend
+        b2c: stub
+
+journey-tests-tenant:
+  name: Run Journey Tests (tenant)
+  if: github.event.pull_request.user.login != 'dependabot[bot]'
+  runs-on: ubuntu-latest
+  permissions:
+    contents: read
+  steps:
+    # Check out and build the frontend's image here
+    - uses: DEFRA/waste-submit-journey-tests/run-journey-tests@main
+      with:
+        waste-submit-reg-packaging-fe: ${{ github.sha }}
+        profile: frontend
+        b2c: tenant
+        b2c-client-secret: ${{ secrets.WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET }}
+        user-email: ${{ secrets.EPR_USER_EMAIL }}
+        user-password: ${{ secrets.EPR_USER_PASSWORD }}
 ```
+
+The tenant job checks who opened the pull request, not who pushed to it, so the secrets never reach a commit
+Dependabot made. The same goes for anyone's fix pushed to a Dependabot branch: its tenant job is skipped too. To prove
+sign-in through the real tenant on a fix like that, open your own pull request with it.
 
 The three secrets are needed in each repository that runs the tests with `b2c: tenant`: this one, for `journey-tests.yml`, and
 `waste-submit-reg-packaging-fe`. Organisation-level Actions secrets, limited to those repositories, save setting them

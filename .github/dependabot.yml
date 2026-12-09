@@ -1,0 +1,95 @@
+version: 2
+
+updates:
+  # Update npm packages
+  - package-ecosystem: npm
+    directory: /
+    open-pull-requests-limit: 10
+
+    # Only versions at least 7 days old: the same window as min-release-age=7 in .npmrc, which npm
+    # applies when it picks new versions (npm ci installs the lockfile as it is). Security updates don't wait.
+    cooldown:
+      default-days: 7
+
+    # Group related packages into shared PRs. A package goes in the first group it matches.
+    groups:
+      # Security updates in one PR, whichever packages they touch, once Dependabot security updates are on.
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
+
+      playwright:
+        patterns:
+          - '@axe-core/playwright'
+          - '@playwright/test'
+          - 'allure-*'
+          - 'eslint-plugin-playwright'
+
+      lint:
+        patterns:
+          - '@eslint/js'
+          - 'eslint'
+          - 'eslint-*'
+          - 'prettier'
+
+    # Schedule run every Monday, local time
+    schedule:
+      interval: weekly
+      time: '10:30'
+      timezone: 'Europe/London'
+
+    # Only playwright.compatibility.config.js, the CDP Portal's compatibility profile, loads these, and no pull
+    # request check runs that. A new major version waits for someone to run that profile.
+    ignore:
+      - dependency-name: 'browserstack-node-sdk'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'global-agent'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'undici'
+        update-types: ['version-update:semver-major']
+
+    versioning-strategy: increase
+
+    allow:
+      # Include direct package.json updates
+      - dependency-type: direct
+
+  # Update the Node base image. Major versions are ignored, so it stays on Node 24. The pull request check builds
+  # the image; .nvmrc, which the checks run on, isn't moved with it.
+  - package-ecosystem: docker
+    directory: /
+
+    cooldown:
+      default-days: 7
+
+    ignore:
+      - dependency-name: 'node'
+        update-types: ['version-update:semver-major']
+
+    # Schedule run every Monday, local time
+    schedule:
+      interval: weekly
+      time: '10:30'
+      timezone: 'Europe/London'
+
+  # Update GitHub Actions, in one PR: the workflows, and the run-journey-tests action, which Dependabot only reads
+  # when its folder is listed.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /run-journey-tests
+
+    cooldown:
+      default-days: 7
+
+    groups:
+      actions:
+        patterns:
+          - '*'
+
+    # Schedule run every Monday, local time
+    schedule:
+      interval: weekly
+      time: '10:30'
+      timezone: 'Europe/London'

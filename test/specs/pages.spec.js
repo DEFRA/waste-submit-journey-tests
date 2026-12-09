@@ -7,6 +7,7 @@ import { Page } from '#page-objects/page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
+import { COOKIES } from '#support/security.js'
 
 // Every page and form a user can reach on the frontend, beyond the home page (home.spec.js). Besides checking each
 // works, they're what the security scan sees: ZAP only scans the pages the tests visit, and npm run test:security
@@ -71,6 +72,27 @@ test.describe('the pages a user can reach', () => {
 
     await cookieBanner.hide()
 
+    await expect(cookieBanner.banner).toBeHidden()
+  })
+
+  // As when sign-in returns a user to a page in a folder, so it's the first page to set the cookie choice. The signed-in
+  // state already has one from the home page, so the test removes it. Without Path=/ on the cookie, the browser keeps
+  // that first, unconfirmed copy for the folder, sends it alongside the user's choice, and the banner comes back there.
+  test('the banner stays hidden in a folder after choosing from the banner on its first page', async ({
+    page,
+    context
+  }) => {
+    const startPage = new ReportPackagingDataStartPage(page)
+    const cookieBanner = new CookieBanner(page)
+    await context.clearCookies({ name: COOKIES.consent.name })
+    await startPage.open()
+
+    const saved = await cookieBanner.chooseAndWaitForSave('accept')
+
+    expect(saved.status(), 'the frontend saves the choice').toBe(200)
+    await new ReportPackagingDataPage(page).open()
+    await expect(cookieBanner.banner).toBeHidden()
+    await startPage.open()
     await expect(cookieBanner.banner).toBeHidden()
   })
 
