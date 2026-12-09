@@ -27,10 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Test code and Create Test Coverage Reports
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -61,7 +61,7 @@ jobs:
       # Checked out where the action checks out the tests, so its own checkout of the same commit keeps action.yml
       # for its post steps.
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
 
@@ -88,7 +88,7 @@ jobs:
       # In a folder of its own, built, then removed: the action's checkout of this repo would clean it away anyway.
       - name: Check out the frontend's branch
         if: steps.frontend.outputs.sha
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: DEFRA/waste-submit-reg-packaging-fe
           ref: ${{ steps.frontend.outputs.sha }}
