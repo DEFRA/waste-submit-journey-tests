@@ -5,6 +5,7 @@ import { AboutPage } from '#page-objects/about.page.js'
 import { CookiesPage } from '#page-objects/cookies.page.js'
 import { Page } from '#page-objects/page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
+import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { COOKIES } from '#support/security.js'
 
@@ -237,16 +238,52 @@ test.describe('the pages a user can reach', () => {
     )
   })
 
-  test('Start now goes to the next page of the journey', async ({ page }) => {
+  test('Start now goes to the upload page for the period', async ({ page }) => {
     const startPage = new ReportPackagingDataStartPage(page)
+    const uploadPage = new ReportPackagingDataUploadPage(page)
 
     await startPage.open()
     await startPage.startNowButton().click()
 
-    await expect(page).toHaveURL(/\/report-packaging-data\/confirm-period$/)
-    await expect(startPage.pageHeading).toHaveText(
-      'Do you want to report packaging data for January to June 2026 (H1)?'
+    await expect(page).toHaveURL(
+      /\/report-packaging-data\/packaging-report-upload\?period=2026-H1$/
     )
+    await expect(uploadPage.pageHeading).toHaveText('Upload packaging data')
+    await expect(uploadPage.caption).toHaveText('January to June 2026 (H1)')
+    await expect(uploadPage.fileInput).toHaveAttribute('accept', '.csv')
+  })
+
+  test('uploading a packaging data file waits while it is checked, then goes on to check your upload', async ({
+    page
+  }) => {
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+
+    await uploadPage.open()
+    await uploadPage.upload()
+
+    // The file goes to the CDP uploader, which sends the browser to the waiting page. That page reloads itself
+    // until the file has been scanned and checked: a few seconds, longer in a deployed environment.
+    await expect(uploadPage.pageHeading).toHaveText(
+      'Checking packaging data file'
+    )
+    await expect(page).toHaveURL(
+      /\/report-packaging-data\/check-your-answers$/,
+      {
+        timeout: 60_000
+      }
+    )
+    await expect(uploadPage.pageHeading).toHaveText('Check your upload')
+  })
+
+  test('the upload page for a period that does not exist shows page not found', async ({
+    page
+  }) => {
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+
+    const response = await uploadPage.open({ period: '2099-H1' })
+
+    expect(response.status()).toBe(404)
+    await expect(page.getByText('Page not found')).toBeVisible()
   })
 
   test('the start page for a period that does not exist shows page not found', async ({
