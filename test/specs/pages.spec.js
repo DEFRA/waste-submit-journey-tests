@@ -4,7 +4,9 @@ import { CookieBanner } from '#components/cookie-banner.js'
 import { AboutPage } from '#page-objects/about.page.js'
 import { CookiesPage } from '#page-objects/cookies.page.js'
 import { Page } from '#page-objects/page.js'
+import { ReportPackagingDataCheckYourUploadPage } from '#page-objects/report-packaging-data-check-your-upload.page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
+import { ReportPackagingDataSubmittedPage } from '#page-objects/report-packaging-data-submitted.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { COOKIES } from '#support/security.js'
 
@@ -246,6 +248,61 @@ test.describe('the pages a user can reach', () => {
     await expect(page).toHaveURL(/\/report-packaging-data\/confirm-period$/)
     await expect(startPage.pageHeading).toHaveText(
       'Do you want to report packaging data for January to June 2026 (H1)?'
+    )
+  })
+
+  test('submitting from check your upload shows the packaging report submitted page', async ({
+    page
+  }) => {
+    const checkYourUploadPage = new ReportPackagingDataCheckYourUploadPage(page)
+    const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+    await checkYourUploadPage.open()
+    await expect(checkYourUploadPage.pageHeading).toHaveText(
+      'Check your upload'
+    )
+    await expect(checkYourUploadPage.caption).toHaveText(
+      'January to June 2026 (H1)'
+    )
+    await checkYourUploadPage.submitButton.click()
+
+    await expect(page).toHaveURL(/\/report-packaging-data\/upload-success$/)
+    await expect(submittedPage.pageHeading).toHaveText(
+      'Packaging report submitted'
+    )
+    await expect(submittedPage.panelBody).toHaveText(
+      'January to June 2026 (H1)'
+    )
+  })
+
+  for (const [name, link] of [
+    ['view the status of your packaging report', 'viewStatusLink'],
+    ['Return to Report packaging data', 'returnLink']
+  ]) {
+    test(`the "${name}" link on the packaging report submitted page goes to Report packaging data`, async ({
+      page
+    }) => {
+      const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+      await submittedPage.open()
+      await submittedPage[link].click()
+
+      await expect(page).toHaveURL(/\/report-packaging-data$/)
+      await expect(submittedPage.pageHeading).toHaveText(
+        'Report packaging data'
+      )
+    })
+  }
+
+  test('the packaging report submitted page in Welsh', async ({ page }) => {
+    const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+    await submittedPage.open()
+    await submittedPage.welshLink.click()
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(
+      'Beth sy’n digwydd nesaf'
     )
   })
 

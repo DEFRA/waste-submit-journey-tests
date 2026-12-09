@@ -5,7 +5,9 @@ import { AboutPage } from '#page-objects/about.page.js'
 import { CookiesPage } from '#page-objects/cookies.page.js'
 import { HomePage } from '#page-objects/home.page.js'
 import { Page } from '#page-objects/page.js'
+import { ReportPackagingDataCheckYourUploadPage } from '#page-objects/report-packaging-data-check-your-upload.page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
+import { ReportPackagingDataSubmittedPage } from '#page-objects/report-packaging-data-submitted.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { expectNoAccessibilityViolations } from '#support/accessibility.js'
 
@@ -103,6 +105,38 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await expect(startPage.pageHeading).toHaveText(
       'Do you want to report packaging data for January to June 2026 (H1)?'
     )
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('check your upload', async ({ page }) => {
+    const checkYourUploadPage = new ReportPackagingDataCheckYourUploadPage(page)
+
+    await checkYourUploadPage.open()
+
+    await expect(checkYourUploadPage.pageHeading).toHaveText(
+      'Check your upload'
+    )
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('packaging report submitted page', async ({ page }) => {
+    const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+    await submittedPage.open()
+
+    await expect(submittedPage.pageHeading).toHaveText(
+      'Packaging report submitted'
+    )
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('packaging report submitted page in Welsh', async ({ page }) => {
+    const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+    await submittedPage.open()
+    await submittedPage.welshLink.click()
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
     await expectNoAccessibilityViolations(page)
   })
 

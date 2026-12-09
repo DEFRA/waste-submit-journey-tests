@@ -299,11 +299,11 @@ journey tests, both in `test/security/`:
 `zap-alerts` attaches ZAP's HTML report and a summary of the alerts to the Allure report, and saves both in
 `zap-report/` (`zap-report.html`, `zap-alerts.json`).
 
-ZAP only sees the pages the tests reach. `test/specs/pages.spec.js` goes to every page and form the frontend has
-(about, cookies, saving cookie settings, the banner's accept and reject, page not found, and the report packaging
-data journey: the periods, the start page in English and Welsh, and confirm period), so the security run covers
-them without the `@accessibility` tests. **When the frontend gets a new page or form, add a test for it there**, or
-ZAP never scans it.
+ZAP only sees the pages the tests reach. `test/specs/pages.spec.js` goes to every page and form the frontend has (about,
+cookies, saving cookie settings, the banner's accept and reject, page not found, and the report packaging data journey:
+the periods, the start page in English and Welsh, confirm period, check your upload, and packaging report submitted in
+English and Welsh), so the security run covers them without the `@accessibility` tests. **When the frontend gets a new
+page or form, add a test for it there**, or ZAP never scans it.
 
 ### When it runs
 
