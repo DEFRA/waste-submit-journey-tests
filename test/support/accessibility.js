@@ -12,13 +12,20 @@ const describeViolation = (violation) =>
 
 // Scans the page as it stands against WCAG 2.2 AA and fails the test on any violation. axe's results go on the report
 // as evidence, including what it couldn't decide (`incomplete`), which needs a person to check by hand.
-async function expectNoAccessibilityViolations(page) {
+//
+// `acceptedRules` are axe rules the team has accepted as failing on this page, so they aren't run. Say why, and the
+// ticket, where the test passes them.
+async function expectNoAccessibilityViolations(
+  page,
+  { acceptedRules = [] } = {}
+) {
   const { pathname, search } = new URL(page.url())
   const path = pathname + search
 
   await test.step(`WCAG 2.2 AA scan of ${path}`, async () => {
     const results = await new AxeBuilder({ page })
       .withTags(WCAG_22_AA)
+      .disableRules(acceptedRules)
       .analyze()
 
     await test.info().attach(`axe results for ${path}`, {
@@ -29,6 +36,7 @@ async function expectNoAccessibilityViolations(page) {
           timestamp: results.timestamp,
           testEngine: results.testEngine,
           tags: WCAG_22_AA,
+          acceptedRules,
           violations: results.violations,
           incomplete: results.incomplete,
           passes: results.passes.map((rule) => rule.id)

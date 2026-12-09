@@ -104,17 +104,23 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await expectNoAccessibilityViolations(page)
   })
 
-  test('checking packaging data file page', async ({ page }) => {
+  // ACCEPTED FAILURE (SUB-432): the page reloads itself with a meta refresh, so it works without JavaScript. axe
+  // reports that as a critical violation (rule meta-refresh, WCAG 2.2.1 Timing Adjustable), so that one rule isn't
+  // run here. Every other rule is. The page reloads after 3 seconds, and the scan is done well before that.
+  test('checking packaging data file page, apart from its meta refresh', async ({
+    page
+  }) => {
     const uploadPage = new ReportPackagingDataUploadPage(page)
 
-    await uploadPage.holdTheCheckingPage()
     await uploadPage.open()
     await uploadPage.upload()
 
     await expect(uploadPage.pageHeading).toHaveText(
       'Checking packaging data file'
     )
-    await expectNoAccessibilityViolations(page)
+    await expectNoAccessibilityViolations(page, {
+      acceptedRules: ['meta-refresh']
+    })
   })
 
   test('check your upload page', async ({ page }) => {

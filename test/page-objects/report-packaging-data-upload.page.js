@@ -40,23 +40,6 @@ class ReportPackagingDataUploadPage extends Page {
     await this.fileInput.setInputFiles(file)
     await this.uploadButton.click()
   }
-
-  // The "checking" page reloads itself every few seconds and then moves on, which would pull the page out from
-  // under a check that takes a moment, such as the accessibility scan. This keeps it still.
-  holdTheCheckingPage() {
-    return this.page.route(
-      // Its address ends with the upload's reference, ?upload=.
-      '**/report-packaging-data/checking-packaging-data-file?*',
-      async (route) => {
-        const response = await route.fetch()
-        const body = (await response.text()).replace(
-          /<meta http-equiv="refresh"[^>]*>/,
-          ''
-        )
-        await route.fulfill({ response, body })
-      }
-    )
-  }
 }
 
 export { ReportPackagingDataUploadPage }

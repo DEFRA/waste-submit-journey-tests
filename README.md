@@ -264,6 +264,9 @@ and after accepting, the cookies page after saving, page not found), and scans i
 deployment-blocking check, so any violation fails the test. Each test attaches axe's results to the Allure report,
 including the checks axe couldn't decide (`incomplete`), which need a person to look at.
 
+The "checking packaging data file" page is scanned without axe's `meta-refresh` rule: its meta refresh is a WCAG
+2.2.1 failure accepted under SUB-432.
+
 The tests are tagged `@accessibility` and run with the rest of `npm test`, so they also run on every frontend pull
 request (see [On GitHub](#on-github)). To run them alone, locally or with Profile `accessibility` in the Portal:
 
