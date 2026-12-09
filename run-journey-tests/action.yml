@@ -30,19 +30,28 @@ inputs:
   user-password:
     description: The B2C test user's password (the caller's EPR_USER_PASSWORD). Required with b2c tenant
     required: false
+  docker-login:
+    description: true to log in to Docker Hub first; false (the default) pulls anonymously. Every image the tests pull is public, and GitHub-hosted runners aren't rate-limited by Docker Hub, so the login isn't needed there. It assumes the caller's CDP build role (the job then needs id-token write) and leaves that role's AWS session and CDP's Docker Hub tokens in the environment of every later step, including the tests, which run third-party packages' code. Only for a runner that Docker Hub rate-limits.
+    required: false
+    default: "false"
 
 runs:
   using: "composite"
   steps:
     # Before anything is started: compose.yml has the frontend and a stub of the API, not the API, and BrowserStack
     # isn't set up here.
-    - name: Check the profile and who the frontend signs in through
+    - name: Check the profile, who the frontend signs in through and docker-login
       shell: bash
       env:
         PROFILE: ${{ inputs.profile }}
         B2C: ${{ inputs.b2c }}
         HAS_SECRETS: ${{ inputs.b2c-client-secret != '' && inputs.user-email != '' && inputs.user-password != '' }}
+        DOCKER_LOGIN: ${{ inputs.docker-login }}
       run: |
+        case "$DOCKER_LOGIN" in
+          true|false) ;;
+          *) echo "::error::Unknown docker-login '$DOCKER_LOGIN'. Use true or false."; exit 1 ;;
+        esac
         case "$PROFILE" in
           frontend|accessibility) ;;
           api) echo "::error::The api profile needs a deployed API, which GitHub can't reach. Run it from the CDP Portal with Profile api."; exit 1 ;;
@@ -72,6 +81,7 @@ runs:
         ref: ${{ inputs.journey-tests-ref }}
 
     - name: Docker Login
+      if: inputs.docker-login == 'true'
       uses: DEFRA/cdp-build-action/docker-login@main
 
     - uses: actions/setup-node@v4
