@@ -1,16 +1,14 @@
 import { Page } from '#page-objects/page.js'
-import { ReportPackagingDataCheckYourUploadPage } from '#page-objects/report-packaging-data-check-your-upload.page.js'
+import { ReportPackagingDataSubmitPage } from '#page-objects/report-packaging-data-submit.page.js'
 
 // "Packaging report submitted", shown once the producer has submitted their packaging data for a period (SUB-475).
 class ReportPackagingDataSubmittedPage extends Page {
-  // Submits from check your upload, the only way to reach the page. In English: the button's Welsh is still awaited.
+  // Submits, the only way to reach the page. In English: the button's Welsh is still awaited.
   async open({ period = '2026-H1' } = {}) {
-    const checkYourUploadPage = new ReportPackagingDataCheckYourUploadPage(
-      this.page
-    )
+    const submitPage = new ReportPackagingDataSubmitPage(this.page)
 
-    await checkYourUploadPage.open({ period })
-    await checkYourUploadPage.submitButton.click()
+    await submitPage.open({ period })
+    await submitPage.submitButton.click()
     await this.page.waitForURL(/\/report-packaging-data\/upload-success/)
   }
 

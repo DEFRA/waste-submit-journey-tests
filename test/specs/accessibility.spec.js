@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test'
 
 import { CookieBanner } from '#components/cookie-banner.js'
+import { ReportPackagingDataSubmitPage } from '#page-objects/report-packaging-data-submit.page.js'
+import { ReportPackagingDataSubmittedPage } from '#page-objects/report-packaging-data-submitted.page.js'
 import { AboutPage } from '#page-objects/about.page.js'
 import { CookiesPage } from '#page-objects/cookies.page.js'
 import { HomePage } from '#page-objects/home.page.js'
 import { Page } from '#page-objects/page.js'
-import { ReportPackagingDataCheckYourUploadPage } from '#page-objects/report-packaging-data-check-your-upload.page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
-import { ReportPackagingDataSubmittedPage } from '#page-objects/report-packaging-data-submitted.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { expectNoAccessibilityViolations } from '#support/accessibility.js'
 
@@ -108,14 +108,22 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await expectNoAccessibilityViolations(page)
   })
 
-  test('check your upload', async ({ page }) => {
-    const checkYourUploadPage = new ReportPackagingDataCheckYourUploadPage(page)
+  test('page not found', async ({ page }) => {
+    const notFoundPage = new Page(page)
 
-    await checkYourUploadPage.open()
+    await notFoundPage.open('/this-page-does-not-exist')
 
-    await expect(checkYourUploadPage.pageHeading).toHaveText(
-      'Check your upload'
-    )
+    await expect(notFoundPage.pageHeading).toContainText('404')
+    await expect(page.getByText('Page not found')).toBeVisible()
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('submit packaging data (placeholder)', async ({ page }) => {
+    const submitPage = new ReportPackagingDataSubmitPage(page)
+
+    await submitPage.open()
+
+    await expect(submitPage.pageHeading).toHaveText('Submit packaging data')
     await expectNoAccessibilityViolations(page)
   })
 
@@ -137,16 +145,6 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await submittedPage.welshLink.click()
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
-    await expectNoAccessibilityViolations(page)
-  })
-
-  test('page not found', async ({ page }) => {
-    const notFoundPage = new Page(page)
-
-    await notFoundPage.open('/this-page-does-not-exist')
-
-    await expect(notFoundPage.pageHeading).toContainText('404')
-    await expect(page.getByText('Page not found')).toBeVisible()
     await expectNoAccessibilityViolations(page)
   })
 })

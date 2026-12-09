@@ -23,9 +23,9 @@ import { signInThroughB2C, testUser } from '#support/sign-in.js'
 const SIGNED_OUT = { storageState: { cookies: [], origins: [] } }
 const SIGN_IN_FAILED = 'Sorry, there is a problem signing you in'
 
-// The pages a signed-in user can reach, and the status each answers with. The report packaging data start,
-// confirm-period, check your upload and packaging report submitted pages aren't here: what they answer depends on the
-// API (which compose.yml doesn't run) and on what was chosen and submitted earlier in the shared session.
+// The pages a signed-in user can reach, and the status each answers with. The report packaging data start and
+// confirm-period pages aren't here: what they answer depends on the API (which compose.yml doesn't run) and on the
+// period chosen earlier in the shared session.
 const PAGES = [
   { path: '/', status: 200 },
   { path: '/about', status: 200 },
@@ -39,11 +39,11 @@ const PAGES = [
 const SIGNED_IN_PAGES = [
   '/',
   '/about',
+  '/report-packaging-data/submit-packaging-data',
+  '/report-packaging-data/upload-success',
   '/report-packaging-data',
   '/report-packaging-data/start?period=2026-H1',
-  '/report-packaging-data/confirm-period',
-  '/report-packaging-data/check-your-answers',
-  '/report-packaging-data/upload-success'
+  '/report-packaging-data/confirm-period'
 ]
 
 // Over HTTPS, as on CDP, every cookie must be Secure too.
