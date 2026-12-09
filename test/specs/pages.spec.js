@@ -8,6 +8,7 @@ import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-dat
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { COOKIES } from '#support/security.js'
+import { hasRealUploader, NEEDS_REAL_UPLOADER } from '#support/uploader.js'
 
 // Every page and form a user can reach on the frontend, beyond the home page (home.spec.js). Besides checking each
 // works, they're what the security scan sees: ZAP only scans the pages the tests visit, and npm run test:security
@@ -273,6 +274,34 @@ test.describe('the pages a user can reach', () => {
       }
     )
     await expect(uploadPage.pageHeading).toHaveText('Check your upload')
+  })
+
+  test('uploading without choosing a file shows an error on the upload page', async ({
+    page,
+    baseURL
+  }) => {
+    // eslint-disable-next-line playwright/no-skipped-test -- compose.yml's uploader stub can't play a form sent with no file
+    test.skip(!hasRealUploader(baseURL), NEEDS_REAL_UPLOADER)
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+
+    await uploadPage.open()
+    await uploadPage.uploadWithoutAFile()
+
+    // The form still goes to the uploader, which sends the browser to the waiting page. That page asks the uploader
+    // about the upload, learns no file came, and sends the user back to choose one.
+    await expect(page).toHaveURL(
+      /\/report-packaging-data\/packaging-report-upload\?/,
+      { timeout: 60_000 }
+    )
+    await expect(uploadPage.pageHeading).toHaveText('Upload packaging data')
+    await expect(page).toHaveTitle(/^Error: Upload packaging data/)
+    await expect(uploadPage.errorSummary).toContainText('There is a problem')
+    await expect(uploadPage.errorSummaryLink).toHaveText('Select a CSV file')
+    await expect(uploadPage.errorSummaryLink).toHaveAttribute(
+      'href',
+      '#packaging-report-file'
+    )
+    await expect(uploadPage.fileInputError).toContainText('Select a CSV file')
   })
 
   test('the upload page for a period that does not exist shows page not found', async ({

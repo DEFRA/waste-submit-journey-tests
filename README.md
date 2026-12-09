@@ -559,8 +559,10 @@ keeps no file. The API stub then says the file is being checked for three second
 - **The upload test also runs against a deployed frontend**, where the file goes through the real CDP uploader into
   the environment's S3 bucket, and adds a packaging submission for the frontend's placeholder organisation. It
   needs the frontend's uploader and bucket settings in that environment.
-- **Not covered here:** a file the uploader rejects, and the form sent with no file. The stubs can't play those;
-  the frontend's own tests cover them.
+- **The form sent with no file is tested only against the real uploader**: on CDP, and against epr-local-environment
+  with `FRONTEND_URL=http://localhost:8020`. The test and its accessibility check (the upload page with an error) skip
+  themselves here, because the stub always says a file arrived (`test/support/uploader.js`).
+- **Not covered here:** a file the uploader rejects, such as one with a virus. The frontend's own tests cover that.
 
 - **A page that calls a new API route needs that route stubbed first.** Until it is, the stub answers `501` and the
   page shows "Sorry, there is a problem with the service". Add the route in waste-submit-stubs (its
