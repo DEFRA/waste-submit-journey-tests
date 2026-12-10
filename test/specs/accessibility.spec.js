@@ -117,39 +117,37 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await expectNoAccessibilityViolations(page)
   })
 
-  // ACCEPTED FAILURE (SUB-432): the page reloads itself with a meta refresh, so it works without JavaScript. axe
-  // reports that as a critical violation (rule meta-refresh, WCAG 2.2.1 Timing Adjustable), so that one rule isn't
-  // run here. Every other rule is. The page reloads after 3 seconds, and the scan is done well before that.
-  test('checking packaging data file page, apart from its meta refresh', async ({
+  // One upload for both pages after it, as a user goes: "checking" while the file is scanned, then "check your
+  // upload". They're one test because the API allows one upload at a time: a second upload straight after the first
+  // would be sent to the first one's checking page instead of the upload page.
+  test('checking packaging data file and check your upload pages', async ({
     page
   }) => {
+    // The upload, the scan and the wait for the file's result.
+    test.setTimeout(120_000)
     const uploadPage = new ReportPackagingDataUploadPage(page)
 
     await uploadPage.open()
     await uploadPage.upload()
 
-    await expect(uploadPage.pageHeading).toHaveText(
-      'Checking packaging data file'
-    )
-    await expectNoAccessibilityViolations(page, {
-      acceptedRules: ['meta-refresh']
+    // ACCEPTED FAILURE (SUB-432): the page reloads itself with a meta refresh, so it works without JavaScript. axe
+    // reports that as a critical violation (rule meta-refresh, WCAG 2.2.1 Timing Adjustable), so that one rule isn't
+    // run here. Every other rule is. The page reloads after 3 seconds, and the scan is done well before that.
+    await test.step('checking packaging data file page, apart from its meta refresh', async () => {
+      await expect(uploadPage.pageHeading).toHaveText(
+        'Checking packaging data file'
+      )
+      await expectNoAccessibilityViolations(page, {
+        acceptedRules: ['meta-refresh']
+      })
     })
-  })
 
-  // SKIPPED (SUB-432): "check your upload" is still being built; the page is a placeholder. Turn this back on when
-  // it's done. Merge it with the "checking" test above then, so one upload covers both: the API allows one upload at a
-  // time, so a second upload straight after the first is sent to the first one's checking page.
-  // eslint-disable-next-line playwright/no-skipped-test -- the page is still being built (SUB-432)
-  test.skip('check your upload page', async ({ page }) => {
-    const uploadPage = new ReportPackagingDataUploadPage(page)
-
-    await uploadPage.open()
-    await uploadPage.upload()
-
-    await expect(uploadPage.pageHeading).toHaveText('Check your upload', {
-      timeout: 60_000
+    await test.step('check your upload page', async () => {
+      await expect(uploadPage.pageHeading).toHaveText('Check your upload', {
+        timeout: 60_000
+      })
+      await expectNoAccessibilityViolations(page)
     })
-    await expectNoAccessibilityViolations(page)
   })
 
   test('page not found', async ({ page }) => {
