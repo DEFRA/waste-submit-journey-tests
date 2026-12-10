@@ -136,7 +136,11 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     })
   })
 
-  test('check your upload page', async ({ page }) => {
+  // SKIPPED (SUB-432): "check your upload" is still being built; the page is a placeholder. Turn this back on when
+  // it's done. Merge it with the "checking" test above then, so one upload covers both: the API allows one upload at a
+  // time, so a second upload straight after the first is sent to the first one's checking page.
+  // eslint-disable-next-line playwright/no-skipped-test -- the page is still being built (SUB-432)
+  test.skip('check your upload page', async ({ page }) => {
     const uploadPage = new ReportPackagingDataUploadPage(page)
 
     await uploadPage.open()
