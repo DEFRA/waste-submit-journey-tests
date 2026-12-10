@@ -70,8 +70,18 @@ const zapProjects = zapUrl
 
 // Sanity checks of the backend API (test/api), run where there is an API to call: a CDP environment, or API_URL.
 // No browser and no sign-in. They call the API directly, as other CDP services do, so not through ZAP: the security
-// scan is of the frontend.
+// scan is of the frontend, and ZAP gives up on a response after 20 seconds, which a whole year's producer material
+// totals can take longer than.
 const apiUrl = runsApi(profile) ? apiBaseUrl() : undefined
+
+// The API's own proxy. A project's `proxy: undefined` doesn't turn the top-level one off: Playwright ignores an
+// undefined option and uses the top-level `use`, which is ZAP when scanning. So it's named: on CDP the platform proxy,
+// as every outbound call there needs; elsewhere, the top-level proxy if there is one, with the API's host bypassing it.
+const apiProxy = process.env.HTTP_PROXY
+  ? { server: process.env.HTTP_PROXY }
+  : proxy && apiUrl
+    ? { ...proxy, bypass: new URL(apiUrl).hostname }
+    : undefined
 
 // A run asked for the API checks alone must not pass with none.
 if (profile === 'api' && !apiUrl) {
@@ -85,7 +95,7 @@ const apiProjects = apiUrl
       {
         name: 'api',
         testDir: './test/api',
-        use: { baseURL: apiUrl, proxy: undefined }
+        use: { baseURL: apiUrl, proxy: apiProxy }
       }
     ]
   : []
