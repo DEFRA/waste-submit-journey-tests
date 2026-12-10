@@ -275,6 +275,31 @@ test.describe('the pages a user can reach', () => {
     await expect(uploadPage.pageHeading).toHaveText('Check your upload')
   })
 
+  test('uploading without choosing a file shows an error on the upload page', async ({
+    page
+  }) => {
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+
+    await uploadPage.open()
+    await uploadPage.uploadWithoutAFile()
+
+    // The form still goes to the uploader, which sends the browser to the waiting page. That page asks the uploader
+    // about the upload, learns no file came, and sends the user back to choose one.
+    await expect(page).toHaveURL(
+      /\/report-packaging-data\/packaging-report-upload\?/,
+      { timeout: 60_000 }
+    )
+    await expect(uploadPage.pageHeading).toHaveText('Upload packaging data')
+    await expect(page).toHaveTitle(/^Error: Upload packaging data/)
+    await expect(uploadPage.errorSummary).toContainText('There is a problem')
+    await expect(uploadPage.errorSummaryLink).toHaveText('Select a CSV file')
+    await expect(uploadPage.errorSummaryLink).toHaveAttribute(
+      'href',
+      '#packaging-report-file'
+    )
+    await expect(uploadPage.fileInputError).toContainText('Select a CSV file')
+  })
+
   test('the upload page for a period that does not exist shows page not found', async ({
     page
   }) => {

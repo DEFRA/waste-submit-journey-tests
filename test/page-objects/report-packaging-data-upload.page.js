@@ -40,6 +40,25 @@ class ReportPackagingDataUploadPage extends Page {
     await this.fileInput.setInputFiles(file)
     await this.uploadButton.click()
   }
+
+  // Sends the form with no file chosen. It still goes to the uploader, which tells the frontend, when asked, that
+  // no file came: the user is sent back here with an error.
+  async uploadWithoutAFile() {
+    await this.uploadButton.click()
+  }
+
+  // The GOV.UK error summary at the top of the page, and the error by the file input, after an upload is refused.
+  get errorSummary() {
+    return this.page.locator('.govuk-error-summary')
+  }
+
+  get errorSummaryLink() {
+    return this.errorSummary.getByRole('link')
+  }
+
+  get fileInputError() {
+    return this.page.locator('#packaging-report-file-error')
+  }
 }
 
 export { ReportPackagingDataUploadPage }

@@ -104,6 +104,19 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await expectNoAccessibilityViolations(page)
   })
 
+  // The error state: the error summary, and the error message by the file input. The form is sent with no file,
+  // the one error a test can cause on demand.
+  test('upload packaging data page, with an error', async ({ page }) => {
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+
+    await uploadPage.open()
+    await uploadPage.uploadWithoutAFile()
+
+    await expect(uploadPage.errorSummary).toBeVisible({ timeout: 60_000 })
+    await expect(uploadPage.fileInputError).toBeVisible()
+    await expectNoAccessibilityViolations(page)
+  })
+
   // ACCEPTED FAILURE (SUB-432): the page reloads itself with a meta refresh, so it works without JavaScript. axe
   // reports that as a critical violation (rule meta-refresh, WCAG 2.2.1 Timing Adjustable), so that one rule isn't
   // run here. Every other rule is. The page reloads after 3 seconds, and the scan is done well before that.
