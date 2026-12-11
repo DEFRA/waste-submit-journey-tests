@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test'
 
-import { apiAuthorization, packagingYear } from '#support/api.js'
+import {
+  apiAuthorization,
+  knownSubmitters,
+  packagingYear
+} from '#support/api.js'
 
 // Sanity checks of the deployed API: every published endpoint answers, with the shape its OpenAPI contract promises.
 // Nothing here asserts specific data, because the data differs by environment and the visible periods by date.
@@ -15,6 +19,92 @@ const TILE_FIELDS = [
   'dataPeriods'
 ]
 const COMPLIANCE_SCHEME = { submitterType: 'ComplianceScheme' }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+const SUBMITTER_TYPES = ['DirectRegistrant', 'ComplianceScheme']
+const ID_VARIABLE = {
+  DirectRegistrant: 'DIRECT_REGISTRANT_ID',
+  ComplianceScheme: 'COMPLIANCE_SCHEME_ID'
+}
+
+// The API reads producer material totals from epr-common-data-api, which can take tens of seconds for a whole year.
+const MATERIAL_TOTALS_TIMEOUT = 70_000
+
+const sameId = (a, b) => a.toLowerCase() === b.toLowerCase()
+const forOneSubmitter = (submitterId) =>
+  `/packaging/${packagingYear}/submitter-organisation/${submitterId}/producer-material-totals`
+
+// A ProducerPackaging, as the API's OpenAPI contract describes it: the producer, its joiner and leaver events, and one
+// total per material.
+function expectProducerPackaging(producer) {
+  expect(Object.keys(producer).sort()).toEqual([
+    'events',
+    'materials',
+    'producerOrganisationId'
+  ])
+  expect(producer.producerOrganisationId).toMatch(UUID)
+
+  expect(Array.isArray(producer.events)).toBe(true)
+  for (const event of producer.events) {
+    expect(Object.keys(event).sort()).toEqual(['action', 'code', 'date'])
+    expect(Number.isInteger(event.code)).toBe(true)
+    expect(['Joined', 'Left']).toContain(event.action)
+    expect(event.date).toMatch(ISO_DATE)
+  }
+
+  expect(producer.materials.length).toBeGreaterThan(0)
+  for (const material of producer.materials) {
+    expect(Object.keys(material).sort()).toEqual(['kilograms', 'materialCode'])
+    expect(material.materialCode).toMatch(/^[A-Z]{2}$/)
+    expect(Number.isInteger(material.kilograms)).toBe(true)
+  }
+  const codes = producer.materials.map((material) => material.materialCode)
+  expect(new Set(codes).size, 'one total per material').toBe(codes.length)
+}
+
+// Every submitter's producer material totals for the year. Fetched once and shared: the call is slow, and the
+// one-submitter checks use it when the environment has no known submitter.
+let bySubmitterItems
+async function producerMaterialTotalsBySubmitter(request) {
+  if (!bySubmitterItems) {
+    const response = await request.get(
+      `/packaging/${packagingYear}/producer-material-totals-by-submitter`,
+      { timeout: MATERIAL_TOTALS_TIMEOUT }
+    )
+    expect(response.status()).toBe(200)
+    bySubmitterItems = (await response.json()).items
+  }
+  return bySubmitterItems
+}
+
+// A real submitter of the type, with approved data for the year: the known one for the environment
+// (test/support/api.js), otherwise the first of that type the by-submitter endpoint returns.
+async function submitterOfType(request, submitterType) {
+  const known = knownSubmitters()[submitterType]
+  if (known) {
+    return known
+  }
+  const found = (await producerMaterialTotalsBySubmitter(request)).find(
+    (submitter) => submitter.submitterType === submitterType
+  )
+  if (!found) {
+    throw new Error(
+      `No ${submitterType} has approved packaging data for ${packagingYear}: set ${ID_VARIABLE[submitterType]}`
+    )
+  }
+  return found.submitterOrganisationId
+}
+
+async function getForOneSubmitter(request, submitterId) {
+  const response = await request.get(forOneSubmitter(submitterId), {
+    timeout: MATERIAL_TOTALS_TIMEOUT
+  })
+  expect(response.status()).toBe(200)
+  const body = await response.json()
+  expect(Object.keys(body)).toEqual(['items'])
+  return body.items
+}
 
 test.describe('waste-submit-reg-packaging-api is up', () => {
   test('the health check responds without credentials', async ({ request }) => {
@@ -62,35 +152,6 @@ test.describe('published endpoints', () => {
     })
   })
 
-  test('producer material totals, by submitter and for one submitter', async ({
-    request
-  }) => {
-    // The API reads these from epr-common-data-api, which can take tens of seconds for a whole year.
-    test.setTimeout(150_000)
-
-    const bySubmitter = await request.get(
-      `/packaging/${packagingYear}/producer-material-totals-by-submitter`,
-      { timeout: 70_000 }
-    )
-
-    expect(bySubmitter.status()).toBe(200)
-    const { items } = await bySubmitter.json()
-    expect(Array.isArray(items)).toBe(true)
-
-    // A submitter the environment knows when it has one. An unknown one still answers, with no items.
-    const submitterOrganisationId =
-      items[0]?.submitterOrganisationId ??
-      '00000000-0000-4000-8000-000000000000'
-
-    const forSubmitter = await request.get(
-      `/packaging/${packagingYear}/submitter-organisation/${submitterOrganisationId}/producer-material-totals`,
-      { timeout: 70_000 }
-    )
-
-    expect(forSubmitter.status()).toBe(200)
-    expect(Array.isArray((await forSubmitter.json()).items)).toBe(true)
-  })
-
   test('packaging submission periods, with their data periods', async ({
     request
   }) => {
@@ -131,5 +192,70 @@ test.describe('published endpoints', () => {
     expect(one.status()).toBe(200)
     const { items } = await one.json()
     expect(items.map((tile) => tile.name)).toEqual([tiles[0].name])
+  })
+
+  test.describe('producer material totals', () => {
+    // Each call can take over a minute, and a one-submitter check may also need the by-submitter call.
+    test.describe.configure({ timeout: 150_000 })
+
+    test('by submitter, each with its producers', async ({ request }) => {
+      const items = await producerMaterialTotalsBySubmitter(request)
+
+      expect(Array.isArray(items)).toBe(true)
+      for (const submitter of items) {
+        expect(Object.keys(submitter).sort()).toEqual([
+          'producers',
+          'submitterOrganisationId',
+          'submitterType'
+        ])
+        expect(submitter.submitterOrganisationId).toMatch(UUID)
+        expect(SUBMITTER_TYPES).toContain(submitter.submitterType)
+        submitter.producers.forEach(expectProducerPackaging)
+      }
+    })
+
+    test('for one direct registrant: its own packaging, with its material totals', async ({
+      request
+    }) => {
+      const submitterId = await submitterOfType(request, 'DirectRegistrant')
+
+      const items = await getForOneSubmitter(request, submitterId)
+
+      expect(
+        items.length,
+        `direct registrant ${submitterId} has producers for ${packagingYear}`
+      ).toBeGreaterThan(0)
+      items.forEach(expectProducerPackaging)
+      // Itself; a holding company also returns its subsidiaries.
+      expect(
+        items.some((item) => sameId(item.producerOrganisationId, submitterId)),
+        `direct registrant ${submitterId} is one of its own producers`
+      ).toBe(true)
+    })
+
+    test('for one compliance scheme: its members, with their material totals', async ({
+      request
+    }) => {
+      const submitterId = await submitterOfType(request, 'ComplianceScheme')
+
+      const items = await getForOneSubmitter(request, submitterId)
+
+      expect(
+        items.length,
+        `compliance scheme ${submitterId} has members for ${packagingYear}`
+      ).toBeGreaterThan(0)
+      items.forEach(expectProducerPackaging)
+      // A scheme's ID isn't an organisation ID, so it is never one of the producers.
+      expect(
+        items.some((item) => sameId(item.producerOrganisationId, submitterId)),
+        `compliance scheme ${submitterId} isn't one of its own producers`
+      ).toBe(false)
+      const producerIds = items.map((item) =>
+        item.producerOrganisationId.toLowerCase()
+      )
+      expect(new Set(producerIds).size, 'one item per member').toBe(
+        producerIds.length
+      )
+    })
   })
 })

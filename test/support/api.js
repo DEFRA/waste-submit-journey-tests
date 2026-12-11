@@ -31,3 +31,31 @@ export function apiAuthorization() {
 }
 
 export const packagingYear = Number(process.env.PACKAGING_YEAR || 2025)
+
+// Real submitters with approved packaging data, one of each type, per CDP environment: the same IDs as the API's Postman
+// collection (waste-submit-reg-packaging-api, postman/). They're test organisations, and they only have data for the year
+// named here.
+export const KNOWN_SUBMITTERS = {
+  dev: {
+    year: 2025,
+    directRegistrant: '1e62e8a8-9818-4680-b229-89ecb721e997',
+    complianceScheme: 'b9e6fe13-e2cc-4bdb-aa41-e2059ca1bac2'
+  },
+  test: {
+    year: 2025,
+    directRegistrant: '016380dc-aa9d-4ca8-a6b2-26106cc45722',
+    complianceScheme: 'f086c0dc-8e1e-465b-b1e4-28c1c7178927'
+  }
+}
+
+// The submitter of each type to ask for: DIRECT_REGISTRANT_ID or COMPLIANCE_SCHEME_ID when set, otherwise the known one
+// for the environment and year. Undefined when there's neither (perf-test, a local API, another year): the checks then
+// take the first submitter of that type from the by-submitter endpoint.
+export function knownSubmitters(env = process.env, year = packagingYear) {
+  const known = KNOWN_SUBMITTERS[env.ENVIRONMENT]
+  const forYear = known?.year === year ? known : {}
+  return {
+    DirectRegistrant: env.DIRECT_REGISTRANT_ID || forYear.directRegistrant,
+    ComplianceScheme: env.COMPLIANCE_SCHEME_ID || forYear.complianceScheme
+  }
+}

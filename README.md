@@ -212,8 +212,20 @@ Against an API running locally (`dotnet run`, with its `Developer` client):
 PROFILE=api API_URL=http://localhost:8085 API_CLIENT_ID=Developer API_CLIENT_SECRET=developer-pwd npm test
 ```
 
-The producer material totals check needs the API's upstream, epr-common-data-api, so it fails locally unless one is
-running. `PACKAGING_YEAR` (default 2025) picks the year it asks for.
+The producer material totals checks need the API's upstream, epr-common-data-api, so they fail locally unless one is
+running. `PACKAGING_YEAR` (default 2025) picks the year they ask for.
+
+They check the response shape for all submitters, then for one real direct registrant and one real compliance scheme:
+a direct registrant is among its own producers, and a compliance scheme returns its members but never itself. Which
+submitters they ask for:
+
+| Set                                            | Submitters                                                                                                      |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `DIRECT_REGISTRANT_ID`, `COMPLIANCE_SCHEME_ID` | those IDs                                                                                                       |
+| `ENVIRONMENT` is `dev` or `test`, year 2025    | the environment's known test organisations, in `test/support/api.js` (the same as the API's Postman collection) |
+| neither                                        | the first of each type that `producer-material-totals-by-submitter` returns; the check fails if there isn't one |
+
+When a known organisation's data changes, update its ID in `test/support/api.js` and in the API's Postman collection.
 
 ## Cross-browser (BrowserStack)
 
