@@ -8,6 +8,11 @@ import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-dat
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { COOKIES } from '#support/security.js'
+import { signInAgainIfAsked } from '#support/sign-in.js'
+
+// The check your upload page's address names the submission it is about.
+const CHECK_YOUR_UPLOAD_URL =
+  /\/report-packaging-data\/check-your-answers\?submission=[0-9a-f-]{36}$/
 
 // Every page and form a user can reach on the frontend, beyond the home page (home.spec.js). Besides checking each
 // works, they're what the security scan sees: ZAP only scans the pages the tests visit, and npm run test:security
@@ -266,13 +271,47 @@ test.describe('the pages a user can reach', () => {
     await expect(uploadPage.pageHeading).toHaveText(
       'Checking packaging data file'
     )
-    await expect(page).toHaveURL(
-      /\/report-packaging-data\/check-your-answers$/,
-      {
-        timeout: 60_000
-      }
-    )
+    await expect(page).toHaveURL(CHECK_YOUR_UPLOAD_URL, { timeout: 60_000 })
     await expect(uploadPage.pageHeading).toHaveText('Check your upload')
+  })
+
+  // SUB-432: the session ends while the upload page is open. The uploader still takes the file and sends the browser
+  // back, and the frontend sends it on to sign in. The browser must be let through to B2C: Chrome applies the Content
+  // Security Policy's form-action to every redirect that follows a form, and used to leave the user on the upload page.
+  //
+  // Signed in again, the user is not left waiting. The new session can't say a file was sent, so the frontend asks the
+  // API what it has. If the uploader has already reported the file, the user goes on to check your upload. If not, they
+  // are sent straight back to choose their file again. Which one depends on how long the sign-in took, so either is right.
+  test('uploading after the session has ended signs in again, then carries on or asks for the file again', async ({
+    page,
+    context,
+    baseURL
+  }) => {
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+
+    await uploadPage.open()
+    // The frontend's cookies only: B2C's own stay, as they do when a session times out.
+    await context.clearCookies({ domain: new URL(baseURL).hostname })
+    await uploadPage.upload()
+
+    // The upload page itself was opened with &lang=en, so its address alone doesn't count as being back.
+    await signInAgainIfAsked(
+      page,
+      baseURL,
+      /\/report-packaging-data\/(checking-packaging-data-file\?|check-your-answers\?|packaging-report-upload\?period=2026-H1$)/
+    )
+
+    await expect(page).toHaveURL(
+      /\/report-packaging-data\/(check-your-answers\?submission=[0-9a-f-]{36}|packaging-report-upload\?period=2026-H1)$/,
+      { timeout: 60_000 }
+    )
+    await expect(
+      page
+        .getByRole('heading', { name: 'Check your upload' })
+        .or(
+          uploadPage.errorSummaryLink.filter({ hasText: 'Select a CSV file' })
+        )
+    ).toBeVisible()
   })
 
   test('uploading without choosing a file shows an error on the upload page', async ({

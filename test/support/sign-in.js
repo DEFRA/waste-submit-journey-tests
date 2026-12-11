@@ -42,3 +42,27 @@ export async function signInThroughB2C(page, baseURL, user = testUser()) {
     timeout: 60_000
   })
 }
+
+// For a browser the frontend has sent to B2C part-way through a journey, because its session ended. B2C signs a user
+// it remembers straight back in; if it asks instead, this signs in. Either way it waits until the browser is back on
+// the frontend, at an address matching `arrived` (the page the journey was on its way to).
+export async function signInAgainIfAsked(page, baseURL, arrived) {
+  const timeout = 60_000
+  const backOnFrontend = page.waitForURL(arrived, { timeout })
+  const askedToSignIn = page
+    .getByLabel(/email/i)
+    .waitFor({ timeout })
+    .then(() => true)
+    // Not asked: the browser was back on the frontend first.
+    .catch(() => false)
+
+  const asked = await Promise.race([
+    backOnFrontend.then(() => false),
+    askedToSignIn
+  ])
+  if (asked) {
+    await signInThroughB2C(page, baseURL)
+  }
+
+  await backOnFrontend
+}
