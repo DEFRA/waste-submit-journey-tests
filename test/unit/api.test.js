@@ -5,6 +5,7 @@ import { describe, it } from 'node:test'
 import {
   KNOWN_SUBMITTERS,
   apiBaseUrl,
+  basicAuthorization,
   gatewayHeaders,
   knownSubmitters
 } from '../support/api.js'
@@ -109,5 +110,17 @@ describe('knownSubmitters', () => {
       assert.match(known.complianceScheme, uuid)
       assert.notEqual(known.directRegistrant, known.complianceScheme)
     }
+  })
+})
+
+describe('basicAuthorization', () => {
+  it('sends the client ID and secret as Basic base64(id:secret)', () => {
+    const value = basicAuthorization('client', 'se:cret')
+
+    assert.match(value, /^Basic /)
+    assert.equal(
+      Buffer.from(value.slice('Basic '.length), 'base64').toString(),
+      'client:se:cret'
+    )
   })
 })

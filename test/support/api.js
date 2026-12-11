@@ -30,8 +30,15 @@ export function apiAuthorization() {
     )
   }
 
-  const credentials = `${process.env.API_CLIENT_ID}:${process.env.API_CLIENT_SECRET}`
-  return `Basic ${Buffer.from(credentials).toString('base64')}`
+  return basicAuthorization(
+    process.env.API_CLIENT_ID,
+    process.env.API_CLIENT_SECRET
+  )
+}
+
+// An Authorization header value for HTTP Basic credentials: Basic base64(clientId:secret).
+export function basicAuthorization(clientId, secret) {
+  return `Basic ${Buffer.from(`${clientId}:${secret}`).toString('base64')}`
 }
 
 // From a machine, a deployed API is only reachable through the CDP gateway

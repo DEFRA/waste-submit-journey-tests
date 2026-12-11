@@ -173,13 +173,18 @@ sign-in, and it calls the API directly rather than through ZAP.
 
 What it checks:
 
-- `/health` answers without credentials, and `/describe` without credentials is a 401.
+- `/health` answers without credentials.
+- Every published endpoint refuses a call without credentials: a 401 with `WWW-Authenticate: Basic`. The API has no
+  fallback policy, so each endpoint opts in and each is checked.
+- Bad credentials are refused the same way: an unknown client ID, an empty secret, a value that isn't base64, another
+  scheme, and the real client ID with a wrong secret (skipped when `API_CLIENT_ID` isn't set).
 - An unpublished endpoint is a 404 (CDP environments only: locally they are switched on).
 - Each published endpoint returns 200 and the expected fields.
 
 What doesn't belong here: business rules, validation, error codes, and assertions on specific data. The data differs
 by environment and the visible submission periods by date; the rules are tested in the API's own repository on every
-pull request (see "Testing" in its `CLAUDE.md`). When an endpoint is published, add one check for it here.
+pull request (see "Testing" in its `CLAUDE.md`). When an endpoint is published, add one check for it here, and add it
+to `PUBLISHED_ENDPOINTS` in the credentials checks.
 
 The project runs with no profile or with the `api` profile ([Profiles](#profiles)), and only where there is an API to
 call:

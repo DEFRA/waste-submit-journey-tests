@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 
 import {
   apiAuthorization,
+  basicAuthorization,
   gatewayHeaders,
   knownSubmitters,
   packagingYear
@@ -116,12 +117,6 @@ test.describe('waste-submit-reg-packaging-api is up', () => {
     expect(response.status()).toBe(200)
   })
 
-  test('a call without credentials is refused', async ({ request }) => {
-    const response = await request.get('describe')
-
-    expect(response.status()).toBe(401)
-  })
-
   test('an unpublished endpoint is not found', async ({ request }) => {
     // Unpublished endpoints are only switched on locally, so this is a deployed-environment check.
     // eslint-disable-next-line playwright/no-skipped-test -- a local API has them switched on
@@ -136,6 +131,87 @@ test.describe('waste-submit-reg-packaging-api is up', () => {
 
     expect(response.status()).toBe(404)
   })
+})
+
+// The API refuses every published endpoint without a valid client: a 401 that names the Basic scheme. There is no
+// fallback policy in the API, so each endpoint opts in to authorisation and each is checked here.
+test.describe('without valid credentials', () => {
+  // Any well-formed ID: credentials are checked before the submitter is looked up.
+  const ANY_SUBMITTER = '00000000-0000-4000-8000-000000000000'
+  const DESCRIBE = ['describe', 'describe']
+  const ONE_SUBMITTER = [
+    'producer material totals for one submitter',
+    forOneSubmitter(ANY_SUBMITTER)
+  ]
+  const PUBLISHED_ENDPOINTS = [
+    DESCRIBE,
+    ['packaging submission periods', 'submission-periods/packaging'],
+    [
+      'packaging submission period tiles',
+      'submission-periods/packaging-tiles?submitterType=ComplianceScheme'
+    ],
+    [
+      'producer material totals by submitter',
+      `packaging/${packagingYear}/producer-material-totals-by-submitter`
+    ],
+    ONE_SUBMITTER
+  ]
+
+  // A refusal is a 401 that names the Basic scheme (WWW-Authenticate), so a caller knows how to sign in.
+  const REFUSED = { status: 401, scheme: expect.stringMatching(/^Basic\b/i) }
+  const refusal = (response) => ({
+    status: response.status(),
+    scheme: response.headers()['www-authenticate']
+  })
+
+  for (const [name, path] of PUBLISHED_ENDPOINTS) {
+    test(`${name} is refused without credentials`, async ({ request }) => {
+      const response = await request.get(path)
+
+      expect(refusal(response)).toEqual(REFUSED)
+    })
+  }
+
+  const BAD_CREDENTIALS = [
+    [
+      'an unknown client ID',
+      () => basicAuthorization('no-such-client', 'any-secret')
+    ],
+    ['an empty secret', () => basicAuthorization('no-such-client', '')],
+    ['credentials that are not base64', () => 'Basic not*base64!'],
+    ['another scheme', () => 'Bearer not-a-basic-credential']
+  ]
+
+  for (const [name, authorization] of BAD_CREDENTIALS) {
+    test(`a call with ${name} is refused`, async ({ request }) => {
+      const response = await request.get('describe', {
+        headers: { Authorization: authorization() }
+      })
+
+      expect(refusal(response)).toEqual(REFUSED)
+    })
+  }
+
+  // The real client ID, so only the secret is wrong; on the endpoint SUB-390 added too.
+  for (const [name, path] of [DESCRIBE, ONE_SUBMITTER]) {
+    test(`${name} is refused with the right client ID and a wrong secret`, async ({
+      request
+    }) => {
+      // eslint-disable-next-line playwright/no-skipped-test -- needs the real client ID, which a local run may not set
+      test.skip(!process.env.API_CLIENT_ID, 'needs API_CLIENT_ID')
+
+      const response = await request.get(path, {
+        headers: {
+          Authorization: basicAuthorization(
+            process.env.API_CLIENT_ID,
+            'not-the-secret'
+          )
+        }
+      })
+
+      expect(refusal(response)).toEqual(REFUSED)
+    })
+  }
 })
 
 test.describe('published endpoints', () => {
