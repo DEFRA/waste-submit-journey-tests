@@ -108,8 +108,14 @@ test.describe('security headers', { tag: '@security' }, () => {
   })
 
   test('every page sends a Content Security Policy that blocks framing, plugins and inline script', async ({
-    context
+    context,
+    request
   }) => {
+    // A form may post to this site, and the browser may then be redirected to B2C and nowhere else. The packaging
+    // file upload form is the reason: if the session has ended when it is sent, the user is sent on to sign in, and
+    // Chrome applies form-action to every redirect that follows a form (SUB-432).
+    const { authorize } = await startSignIn(request)
+
     for (const { path, headers } of await signedInResponses(context)) {
       const policy = headers['content-security-policy'] ?? ''
       const directive = (name) =>
@@ -130,7 +136,7 @@ test.describe('security headers', { tag: '@security' }, () => {
         .not.toMatch(/'unsafe-inline'|'unsafe-eval'/)
       expect
         .soft(directive('form-action'), `${path}: form-action`)
-        .toBe("form-action 'self'")
+        .toBe(`form-action 'self' ${authorize.origin}`)
     }
   })
 
