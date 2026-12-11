@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 
 import {
   apiAuthorization,
+  gatewayHeaders,
   knownSubmitters,
   packagingYear
 } from '#support/api.js'
@@ -9,6 +10,8 @@ import {
 // Sanity checks of the deployed API: every published endpoint answers, with the shape its OpenAPI contract promises.
 // Nothing here asserts specific data, because the data differs by environment and the visible periods by date.
 // Only published endpoints belong here; rules, validation and error codes are tested in the API's own repository.
+// Paths are relative ('health', not '/health'), so they keep the API_URL's own path, as the CDP gateway's has
+// (apiBaseUrl in test/support/api.js).
 
 const TILE_FIELDS = [
   'name',
@@ -33,7 +36,7 @@ const MATERIAL_TOTALS_TIMEOUT = 70_000
 
 const sameId = (a, b) => a.toLowerCase() === b.toLowerCase()
 const forOneSubmitter = (submitterId) =>
-  `/packaging/${packagingYear}/submitter-organisation/${submitterId}/producer-material-totals`
+  `packaging/${packagingYear}/submitter-organisation/${submitterId}/producer-material-totals`
 
 // A ProducerPackaging, as the API's OpenAPI contract describes it: the producer, its joiner and leaver events, and one
 // total per material.
@@ -69,7 +72,7 @@ let bySubmitterItems
 async function producerMaterialTotalsBySubmitter(request) {
   if (!bySubmitterItems) {
     const response = await request.get(
-      `/packaging/${packagingYear}/producer-material-totals-by-submitter`,
+      `packaging/${packagingYear}/producer-material-totals-by-submitter`,
       { timeout: MATERIAL_TOTALS_TIMEOUT }
     )
     expect(response.status()).toBe(200)
@@ -108,13 +111,13 @@ async function getForOneSubmitter(request, submitterId) {
 
 test.describe('waste-submit-reg-packaging-api is up', () => {
   test('the health check responds without credentials', async ({ request }) => {
-    const response = await request.get('/health')
+    const response = await request.get('health')
 
     expect(response.status()).toBe(200)
   })
 
   test('a call without credentials is refused', async ({ request }) => {
-    const response = await request.get('/describe')
+    const response = await request.get('describe')
 
     expect(response.status()).toBe(401)
   })
@@ -128,7 +131,7 @@ test.describe('waste-submit-reg-packaging-api is up', () => {
     )
 
     const response = await request.get(
-      '/registrations/00000000-0000-4000-8000-000000000000'
+      'registrations/00000000-0000-4000-8000-000000000000'
     )
 
     expect(response.status()).toBe(404)
@@ -136,15 +139,17 @@ test.describe('waste-submit-reg-packaging-api is up', () => {
 })
 
 test.describe('published endpoints', () => {
+  // This replaces the project's extraHTTPHeaders rather than adding to them, so the gateway's key goes in again.
   test.use({
     extraHTTPHeaders: {
+      ...gatewayHeaders(),
       Accept: 'application/json',
       Authorization: apiAuthorization()
     }
   })
 
   test('describe names the service', async ({ request }) => {
-    const response = await request.get('/describe')
+    const response = await request.get('describe')
 
     expect(response.status()).toBe(200)
     expect(await response.json()).toEqual({
@@ -155,7 +160,7 @@ test.describe('published endpoints', () => {
   test('packaging submission periods, with their data periods', async ({
     request
   }) => {
-    const response = await request.get('/submission-periods/packaging')
+    const response = await request.get('submission-periods/packaging')
 
     expect(response.status()).toBe(200)
     const { items: periods } = await response.json()
@@ -176,7 +181,7 @@ test.describe('published endpoints', () => {
   test('packaging submission period tiles for a submitter type, all and one by name', async ({
     request
   }) => {
-    const all = await request.get('/submission-periods/packaging-tiles', {
+    const all = await request.get('submission-periods/packaging-tiles', {
       params: COMPLIANCE_SCHEME
     })
 
@@ -185,7 +190,7 @@ test.describe('published endpoints', () => {
     expect(tiles.length).toBeGreaterThan(0)
     expect(Object.keys(tiles[0])).toEqual(expect.arrayContaining(TILE_FIELDS))
 
-    const one = await request.get('/submission-periods/packaging-tiles', {
+    const one = await request.get('submission-periods/packaging-tiles', {
       params: { ...COMPLIANCE_SCHEME, name: tiles[0].name }
     })
 

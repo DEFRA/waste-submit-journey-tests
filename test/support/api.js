@@ -5,12 +5,16 @@ const SERVICE = 'waste-submit-reg-packaging-api'
 
 // API_URL overrides; otherwise the service's address in the CDP environment the Portal names. Neither set means the
 // API checks don't run (playwright.config.js): locally, set API_URL=http://localhost:8085 to run them.
-export function apiBaseUrl() {
-  if (process.env.API_URL) {
-    return process.env.API_URL.replace(/\/+$/, '')
+//
+// Always ends with one /, and the checks ask for relative paths ('health', not '/health'). The CDP gateway serves the API
+// under a path (…/waste-submit-reg-packaging-api), and a path starting with / would replace it, asking the gateway for
+// an address it doesn't have (404).
+export function apiBaseUrl(env = process.env) {
+  if (env.API_URL) {
+    return `${env.API_URL.replace(/\/+$/, '')}/`
   }
-  return process.env.ENVIRONMENT
-    ? `https://${SERVICE}.${process.env.ENVIRONMENT}.cdp-int.defra.cloud`
+  return env.ENVIRONMENT
+    ? `https://${SERVICE}.${env.ENVIRONMENT}.cdp-int.defra.cloud/`
     : undefined
 }
 
@@ -28,6 +32,14 @@ export function apiAuthorization() {
 
   const credentials = `${process.env.API_CLIENT_ID}:${process.env.API_CLIENT_SECRET}`
   return `Basic ${Buffer.from(credentials).toString('base64')}`
+}
+
+// From a machine, a deployed API is only reachable through the CDP gateway
+// (https://ephemeral-protected.api.<env>.cdp-int.defra.cloud/waste-submit-reg-packaging-api, on the AWS OpenVPN), which
+// wants a CDP Developer API key in an x-api-key header. CDP_API_KEY sends it; on CDP the suite calls the API directly
+// and needs none. The key is the caller's own, from their CDP Portal profile: never put it in a file here.
+export function gatewayHeaders(env = process.env) {
+  return env.CDP_API_KEY ? { 'x-api-key': env.CDP_API_KEY } : {}
 }
 
 export const packagingYear = Number(process.env.PACKAGING_YEAR || 2025)

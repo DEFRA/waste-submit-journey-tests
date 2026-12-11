@@ -212,6 +212,20 @@ Against an API running locally (`dotnet run`, with its `Developer` client):
 PROFILE=api API_URL=http://localhost:8085 API_CLIENT_ID=Developer API_CLIENT_SECRET=developer-pwd npm test
 ```
 
+Against a deployed API from your machine, through the CDP gateway: connect the AWS OpenVPN, and set `CDP_API_KEY` to a
+Developer API key for that environment, from your CDP Portal profile. The suite sends it as the gateway's `x-api-key`
+header. `API_CLIENT_ID` and `API_CLIENT_SECRET` must be a client the API accepts in that environment. Set
+`ENVIRONMENT` too, so the checks use that environment's known submitters and check an unpublished endpoint is a 404:
+
+```bash
+export CDP_API_KEY=… API_CLIENT_ID=… API_CLIENT_SECRET=…
+PROFILE=api ENVIRONMENT=test API_URL=https://ephemeral-protected.api.test.cdp-int.defra.cloud/waste-submit-reg-packaging-api npm test
+```
+
+A `403` from every check means the gateway rejected the key; a `401` from the checks that sign in means the API
+rejected the client. Keep the key in your shell, not a file here, and treat test traces and reports as containing it.
+On CDP the suite calls the API directly, so leave `CDP_API_KEY` unset there.
+
 The producer material totals checks need the API's upstream, epr-common-data-api, so they fail locally unless one is
 running. `PACKAGING_YEAR` (default 2025) picks the year they ask for.
 

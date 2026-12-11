@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-import { apiBaseUrl } from './test/support/api.js'
+import { apiBaseUrl, gatewayHeaders } from './test/support/api.js'
 import {
   runsApi,
   runsFrontend,
@@ -95,7 +95,12 @@ const apiProjects = apiUrl
       {
         name: 'api',
         testDir: './test/api',
-        use: { baseURL: apiUrl, proxy: apiProxy }
+        // gatewayHeaders: the CDP gateway's API key, when the checks run from a machine (test/support/api.js).
+        use: {
+          baseURL: apiUrl,
+          proxy: apiProxy,
+          extraHTTPHeaders: gatewayHeaders()
+        }
       }
     ]
   : []

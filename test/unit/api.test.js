@@ -1,7 +1,67 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 
-import { KNOWN_SUBMITTERS, knownSubmitters } from '../support/api.js'
+import {
+  KNOWN_SUBMITTERS,
+  apiBaseUrl,
+  gatewayHeaders,
+  knownSubmitters
+} from '../support/api.js'
+
+const GATEWAY =
+  'https://ephemeral-protected.api.dev.cdp-int.defra.cloud/waste-submit-reg-packaging-api'
+
+describe('apiBaseUrl', () => {
+  it('is API_URL with one trailing slash', () => {
+    assert.equal(apiBaseUrl({ API_URL: GATEWAY }), `${GATEWAY}/`)
+    assert.equal(apiBaseUrl({ API_URL: `${GATEWAY}//` }), `${GATEWAY}/`)
+    assert.equal(
+      apiBaseUrl({ API_URL: 'http://localhost:8085', ENVIRONMENT: 'dev' }),
+      'http://localhost:8085/'
+    )
+  })
+
+  it('is the service in the CDP environment without API_URL, and undefined with neither', () => {
+    assert.equal(
+      apiBaseUrl({ ENVIRONMENT: 'test' }),
+      'https://waste-submit-reg-packaging-api.test.cdp-int.defra.cloud/'
+    )
+    assert.equal(apiBaseUrl({}), undefined)
+  })
+
+  it('keeps the gateway path for the relative paths the checks ask for', () => {
+    const base = apiBaseUrl({ API_URL: GATEWAY })
+    assert.equal(new URL('health', base).href, `${GATEWAY}/health`)
+    assert.equal(
+      new URL('packaging/2025/producer-material-totals-by-submitter', base)
+        .href,
+      `${GATEWAY}/packaging/2025/producer-material-totals-by-submitter`
+    )
+  })
+
+  it('the API checks ask for no path starting with /, which would drop the gateway path', () => {
+    const spec = readFileSync(
+      new URL('../api/packaging-api.spec.js', import.meta.url),
+      'utf8'
+    )
+    assert.doesNotMatch(spec, /request\.get\(\s*['`]\//)
+    assert.doesNotMatch(spec, /=>\s*`\//)
+  })
+})
+
+describe('gatewayHeaders', () => {
+  it('sends CDP_API_KEY as the x-api-key header', () => {
+    assert.deepEqual(gatewayHeaders({ CDP_API_KEY: 'a-key' }), {
+      'x-api-key': 'a-key'
+    })
+  })
+
+  it('sends nothing when CDP_API_KEY is not set or empty, as on CDP', () => {
+    assert.deepEqual(gatewayHeaders({}), {})
+    assert.deepEqual(gatewayHeaders({ CDP_API_KEY: '' }), {})
+  })
+})
 
 describe('knownSubmitters', () => {
   it('is the known direct registrant and compliance scheme for the environment and year', () => {
