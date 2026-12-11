@@ -174,7 +174,7 @@ sign-in, and it calls the API directly rather than through ZAP.
 What it checks:
 
 - `/health` answers without credentials.
-- Every published endpoint refuses a call without credentials: a 401 with `WWW-Authenticate: Basic`. The API has no
+- Every published endpoint refuses a call without credentials with a 401. The API has no
   fallback policy, so each endpoint opts in and each is checked.
 - Bad credentials are refused the same way: an unknown client ID, an empty secret, a value that isn't base64, another
   scheme, and the real client ID with a wrong secret (skipped when `API_CLIENT_ID` isn't set).

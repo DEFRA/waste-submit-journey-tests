@@ -133,8 +133,9 @@ test.describe('waste-submit-reg-packaging-api is up', () => {
   })
 })
 
-// The API refuses every published endpoint without a valid client: a 401 that names the Basic scheme. There is no
-// fallback policy in the API, so each endpoint opts in to authorisation and each is checked here.
+// The API refuses every published endpoint without a valid client: a 401. There is no fallback policy in the API, so
+// each endpoint opts in to authorisation and each is checked here. Only the status is checked: the API also sends
+// WWW-Authenticate: Basic, but the CDP gateway drops that header.
 test.describe('without valid credentials', () => {
   // Any well-formed ID: credentials are checked before the submitter is looked up.
   const ANY_SUBMITTER = '00000000-0000-4000-8000-000000000000'
@@ -157,18 +158,11 @@ test.describe('without valid credentials', () => {
     ONE_SUBMITTER
   ]
 
-  // A refusal is a 401 that names the Basic scheme (WWW-Authenticate), so a caller knows how to sign in.
-  const REFUSED = { status: 401, scheme: expect.stringMatching(/^Basic\b/i) }
-  const refusal = (response) => ({
-    status: response.status(),
-    scheme: response.headers()['www-authenticate']
-  })
-
   for (const [name, path] of PUBLISHED_ENDPOINTS) {
     test(`${name} is refused without credentials`, async ({ request }) => {
       const response = await request.get(path)
 
-      expect(refusal(response)).toEqual(REFUSED)
+      expect(response.status()).toBe(401)
     })
   }
 
@@ -188,7 +182,7 @@ test.describe('without valid credentials', () => {
         headers: { Authorization: authorization() }
       })
 
-      expect(refusal(response)).toEqual(REFUSED)
+      expect(response.status()).toBe(401)
     })
   }
 
@@ -209,7 +203,7 @@ test.describe('without valid credentials', () => {
         }
       })
 
-      expect(refusal(response)).toEqual(REFUSED)
+      expect(response.status()).toBe(401)
     })
   }
 })
