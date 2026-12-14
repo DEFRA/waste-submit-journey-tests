@@ -4,13 +4,16 @@ import {
   apiAuthorization,
   basicAuthorization,
   gatewayHeaders,
+  KNOWN_SUBMITTER_VARIABLES,
   knownSubmitters,
   packagingYear
 } from '#support/api.js'
 
 // Sanity checks of the deployed API: every published endpoint answers, with the shape its OpenAPI contract promises.
 // Nothing here asserts specific data, because the data differs by environment and the visible periods by date.
-// Only published endpoints belong here; rules, validation and error codes are tested in the API's own repository.
+// Only published endpoints belong here; rules and validation in depth are tested in the API's own repository. For
+// producer material totals this also covers every case in the API's Postman collection, which no pipeline runs: the
+// kinds of submitter, empty answers and route 404s.
 // Paths are relative ('health', not '/health'), so they keep the API_URL's own path, as the CDP gateway's has
 // (apiBaseUrl in test/support/api.js).
 
@@ -27,17 +30,18 @@ const COMPLIANCE_SCHEME = { submitterType: 'ComplianceScheme' }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const SUBMITTER_TYPES = ['DirectRegistrant', 'ComplianceScheme']
-const ID_VARIABLE = {
-  DirectRegistrant: 'DIRECT_REGISTRANT_ID',
-  ComplianceScheme: 'COMPLIANCE_SCHEME_ID'
-}
+// A year no submitter has data for, and an ID no organisation has.
+const YEAR_WITH_NO_DATA = 2099
+const UNKNOWN_ORGANISATION = '99999999-9999-4999-8999-999999999999'
 
 // The API reads producer material totals from epr-common-data-api, which can take tens of seconds for a whole year.
 const MATERIAL_TOTALS_TIMEOUT = 70_000
 
 const sameId = (a, b) => a.toLowerCase() === b.toLowerCase()
-const forOneSubmitter = (submitterId) =>
-  `packaging/${packagingYear}/submitter-organisation/${submitterId}/producer-material-totals`
+const forOneSubmitter = (submitterId, year = packagingYear) =>
+  `packaging/${year}/submitter-organisation/${submitterId}/producer-material-totals`
+const bySubmitterPath = (year = packagingYear) =>
+  `packaging/${year}/producer-material-totals-by-submitter`
 
 // A ProducerPackaging, as the API's OpenAPI contract describes it: the producer, its joiner and leaver events, and one
 // total per material.
@@ -56,6 +60,8 @@ function expectProducerPackaging(producer) {
     expect(['Joined', 'Left']).toContain(event.action)
     expect(event.date).toMatch(ISO_DATE)
   }
+  const dates = producer.events.map((event) => event.date)
+  expect(dates, 'events are oldest first').toEqual([...dates].sort())
 
   expect(producer.materials.length).toBeGreaterThan(0)
   for (const material of producer.materials) {
@@ -72,32 +78,104 @@ function expectProducerPackaging(producer) {
 let bySubmitterItems
 async function producerMaterialTotalsBySubmitter(request) {
   if (!bySubmitterItems) {
-    const response = await request.get(
-      `packaging/${packagingYear}/producer-material-totals-by-submitter`,
-      { timeout: MATERIAL_TOTALS_TIMEOUT }
-    )
+    const response = await request.get(bySubmitterPath(), {
+      timeout: MATERIAL_TOTALS_TIMEOUT
+    })
     expect(response.status()).toBe(200)
     bySubmitterItems = (await response.json()).items
   }
   return bySubmitterItems
 }
 
-// A real submitter of the type, with approved data for the year: the known one for the environment
-// (test/support/api.js), otherwise the first of that type the by-submitter endpoint returns.
-async function submitterOfType(request, submitterType) {
-  const known = knownSubmitters()[submitterType]
+// How to find each kind of organisation in the by-submitter response, where the environment has no known one.
+const FIND_SUBMITTER = {
+  directRegistrant: (submitters) =>
+    submitters.find(
+      (s) =>
+        s.submitterType === 'DirectRegistrant' &&
+        s.producers.length === 1 &&
+        sameId(s.producers[0].producerOrganisationId, s.submitterOrganisationId)
+    )?.submitterOrganisationId,
+  complianceScheme: (submitters) =>
+    submitters.find(
+      (s) => s.submitterType === 'ComplianceScheme' && s.producers.length > 1
+    )?.submitterOrganisationId,
+  holdingCompany: (submitters) =>
+    submitters.find(
+      (s) =>
+        s.submitterType === 'DirectRegistrant' &&
+        s.producers.length > 1 &&
+        s.producers.some((p) =>
+          sameId(p.producerOrganisationId, s.submitterOrganisationId)
+        )
+    )?.submitterOrganisationId,
+  joinerLeaver: (submitters) =>
+    submitters.find((s) => s.producers.some((p) => p.events.length > 0))
+      ?.submitterOrganisationId,
+  // A member of a scheme that isn't a submitter itself.
+  schemeMember: (submitters) => {
+    const submitterIds = new Set(
+      submitters.map((s) => s.submitterOrganisationId.toLowerCase())
+    )
+    return submitters
+      .filter((s) => s.submitterType === 'ComplianceScheme')
+      .flatMap((s) => s.producers)
+      .map((p) => p.producerOrganisationId)
+      .find((id) => !submitterIds.has(id.toLowerCase()))
+  }
+}
+
+// A real organisation of the kind (test/support/api.js), with approved data for the year where it is a submitter: the
+// known one for the environment, otherwise the first the by-submitter endpoint shows.
+async function submitterOf(request, kind) {
+  const known = knownSubmitters()[kind]
   if (known) {
     return known
   }
-  const found = (await producerMaterialTotalsBySubmitter(request)).find(
-    (submitter) => submitter.submitterType === submitterType
+  const found = FIND_SUBMITTER[kind](
+    await producerMaterialTotalsBySubmitter(request)
   )
   if (!found) {
     throw new Error(
-      `No ${submitterType} has approved packaging data for ${packagingYear}: set ${ID_VARIABLE[submitterType]}`
+      `No ${kind} in the approved packaging data for ${packagingYear}: set ${KNOWN_SUBMITTER_VARIABLES[kind]}`
     )
   }
-  return found.submitterOrganisationId
+  return found
+}
+
+// A producer list in a form two answers can be compared in: whatever their order and case.
+const comparable = (producers) =>
+  producers
+    .map((producer) => ({
+      id: producer.producerOrganisationId.toLowerCase(),
+      events: producer.events
+        .map((event) => `${event.code}|${event.action}|${event.date}`)
+        .sort(),
+      materials: producer.materials
+        .map((material) => `${material.materialCode}|${material.kilograms}`)
+        .sort()
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id))
+
+// One submitter's answer matches what the by-submitter endpoint says for it: the same producers, events and totals.
+async function expectMatchesBySubmitter(request, submitterId, items) {
+  const producers = (await producerMaterialTotalsBySubmitter(request))
+    .filter((submitter) =>
+      sameId(submitter.submitterOrganisationId, submitterId)
+    )
+    .flatMap((submitter) => submitter.producers)
+  expect(
+    comparable(items),
+    `${submitterId} matches its producers in producer-material-totals-by-submitter`
+  ).toEqual(comparable(producers))
+}
+
+// An answer with no producers: 200 and an empty items list.
+const NO_PRODUCERS = { status: 200, body: { items: [] } }
+
+async function answer(request, path) {
+  const response = await request.get(path, { timeout: MATERIAL_TOTALS_TIMEOUT })
+  return { status: response.status(), body: await response.json() }
 }
 
 async function getForOneSubmitter(request, submitterId) {
@@ -289,36 +367,32 @@ test.describe('published endpoints', () => {
       }
     })
 
-    test('for one direct registrant: its own packaging, with its material totals', async ({
+    test('for one direct registrant: itself, with its material totals', async ({
       request
     }) => {
-      const submitterId = await submitterOfType(request, 'DirectRegistrant')
+      const submitterId = await submitterOf(request, 'directRegistrant')
 
       const items = await getForOneSubmitter(request, submitterId)
 
       expect(
-        items.length,
-        `direct registrant ${submitterId} has producers for ${packagingYear}`
-      ).toBeGreaterThan(0)
+        items.map((item) => item.producerOrganisationId.toLowerCase()),
+        `direct registrant ${submitterId} is its only producer in ${packagingYear}`
+      ).toEqual([submitterId.toLowerCase()])
       items.forEach(expectProducerPackaging)
-      // Itself; a holding company also returns its subsidiaries.
-      expect(
-        items.some((item) => sameId(item.producerOrganisationId, submitterId)),
-        `direct registrant ${submitterId} is one of its own producers`
-      ).toBe(true)
+      await expectMatchesBySubmitter(request, submitterId, items)
     })
 
     test('for one compliance scheme: its members, with their material totals', async ({
       request
     }) => {
-      const submitterId = await submitterOfType(request, 'ComplianceScheme')
+      const submitterId = await submitterOf(request, 'complianceScheme')
 
       const items = await getForOneSubmitter(request, submitterId)
 
       expect(
         items.length,
-        `compliance scheme ${submitterId} has members for ${packagingYear}`
-      ).toBeGreaterThan(0)
+        `compliance scheme ${submitterId} has more than one member in ${packagingYear}`
+      ).toBeGreaterThan(1)
       items.forEach(expectProducerPackaging)
       // A scheme's ID isn't an organisation ID, so it is never one of the producers.
       expect(
@@ -331,6 +405,97 @@ test.describe('published endpoints', () => {
       expect(new Set(producerIds).size, 'one item per member').toBe(
         producerIds.length
       )
+      await expectMatchesBySubmitter(request, submitterId, items)
     })
+
+    test('for one holding company: itself and its subsidiaries', async ({
+      request
+    }) => {
+      const submitterId = await submitterOf(request, 'holdingCompany')
+
+      const items = await getForOneSubmitter(request, submitterId)
+
+      expect(
+        items.length,
+        `holding company ${submitterId} has at least one subsidiary in ${packagingYear}`
+      ).toBeGreaterThan(1)
+      expect(
+        items.some((item) => sameId(item.producerOrganisationId, submitterId)),
+        `holding company ${submitterId} is one of its own producers`
+      ).toBe(true)
+      items.forEach(expectProducerPackaging)
+      await expectMatchesBySubmitter(request, submitterId, items)
+    })
+
+    test('for one submitter with a joiner or leaver: the events', async ({
+      request
+    }) => {
+      const submitterId = await submitterOf(request, 'joinerLeaver')
+
+      const items = await getForOneSubmitter(request, submitterId)
+
+      expect(
+        items.some((item) => item.events.length > 0),
+        `a producer of ${submitterId} joined or left in ${packagingYear}`
+      ).toBe(true)
+      items.forEach(expectProducerPackaging)
+      await expectMatchesBySubmitter(request, submitterId, items)
+    })
+
+    test('a scheme member by its own ID has no producers: it is not a submitter', async ({
+      request
+    }) => {
+      const memberId = await submitterOf(request, 'schemeMember')
+
+      expect(await answer(request, forOneSubmitter(memberId))).toEqual(
+        NO_PRODUCERS
+      )
+    })
+
+    // The OpenAPI contract says 404 here, but epr-common-data-api can't tell an unknown organisation from one with
+    // nothing approved, so the API answers 200 with no items. This checks what it does; the Postman collection
+    // records the same gap.
+    test('an unknown organisation has no producers (200, not 404)', async ({
+      request
+    }) => {
+      expect(
+        await answer(request, forOneSubmitter(UNKNOWN_ORGANISATION))
+      ).toEqual(NO_PRODUCERS)
+    })
+
+    test('a year with no data has no producers, for one submitter and by submitter', async ({
+      request
+    }) => {
+      const submitterId = await submitterOf(request, 'directRegistrant')
+
+      expect(
+        await answer(request, forOneSubmitter(submitterId, YEAR_WITH_NO_DATA))
+      ).toEqual(NO_PRODUCERS)
+      expect(await answer(request, bySubmitterPath(YEAR_WITH_NO_DATA))).toEqual(
+        NO_PRODUCERS
+      )
+    })
+  })
+
+  test.describe('producer material totals routes', () => {
+    // The route doesn't match, so the API answers 404 without calling epr-common-data-api.
+    for (const [name, path] of [
+      ['an organisation ID that is not a GUID', forOneSubmitter('100123')],
+      [
+        'a year that is not a number, for one submitter',
+        'packaging/latest/submitter-organisation/' +
+          `${UNKNOWN_ORGANISATION}/producer-material-totals`
+      ],
+      [
+        'a year that is not a number, by submitter',
+        'packaging/latest/producer-material-totals-by-submitter'
+      ]
+    ]) {
+      test(`${name} is not found`, async ({ request }) => {
+        const response = await request.get(path)
+
+        expect(response.status()).toBe(404)
+      })
+    }
   })
 })

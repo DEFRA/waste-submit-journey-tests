@@ -181,7 +181,7 @@ What it checks:
 - An unpublished endpoint is a 404 (CDP environments only: locally they are switched on).
 - Each published endpoint returns 200 and the expected fields.
 
-What doesn't belong here: business rules, validation, error codes, and assertions on specific data. The data differs
+What doesn't belong here: business rules, validation in depth, and assertions on specific data. The data differs
 by environment and the visible submission periods by date; the rules are tested in the API's own repository on every
 pull request (see "Testing" in its `CLAUDE.md`). When an endpoint is published, add one check for it here, and add it
 to `PUBLISHED_ENDPOINTS` in the credentials checks.
@@ -234,15 +234,26 @@ On CDP the suite calls the API directly, so leave `CDP_API_KEY` unset there.
 The producer material totals checks need the API's upstream, epr-common-data-api, so they fail locally unless one is
 running. `PACKAGING_YEAR` (default 2025) picks the year they ask for.
 
-They check the response shape for all submitters, then for one real direct registrant and one real compliance scheme:
-a direct registrant is among its own producers, and a compliance scheme returns its members but never itself. Which
-submitters they ask for:
+They cover every producer material totals case in the API's Postman collection, which no pipeline runs:
 
-| Set                                            | Submitters                                                                                                      |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `DIRECT_REGISTRANT_ID`, `COMPLIANCE_SCHEME_ID` | those IDs                                                                                                       |
-| `ENVIRONMENT` is `dev` or `test`, year 2025    | the environment's known test organisations, in `test/support/api.js` (the same as the API's Postman collection) |
-| neither                                        | the first of each type that `producer-material-totals-by-submitter` returns; the check fails if there isn't one |
+- The response shape for all submitters, and for one submitter of each kind. Each one-submitter answer must match
+  what `producer-material-totals-by-submitter` says for that submitter: the same producers, events and totals.
+  - A direct registrant returns only itself.
+  - A compliance scheme returns more than one member, each once, and never itself.
+  - A holding company returns itself and at least one subsidiary.
+  - A submitter with a joiner or leaver returns at least one event.
+- No producers (200 and an empty list): a scheme member asked for by its own ID, an unknown organisation, and a year
+  with no data (2099), for one submitter and by submitter. The OpenAPI contract says an unknown organisation is a
+  404, but epr-common-data-api can't tell it apart from one with nothing approved; the check follows what the API does.
+- 404 when the route doesn't match: an organisation ID that isn't a GUID, or a year that isn't a number.
+
+Which organisations they ask for:
+
+| Set                                                                                                          | Organisations                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `DIRECT_REGISTRANT_ID`, `COMPLIANCE_SCHEME_ID`, `HOLDING_COMPANY_ID`, `JOINER_LEAVER_ID`, `SCHEME_MEMBER_ID` | those IDs                                                                                                          |
+| `ENVIRONMENT` is `dev` or `test`, year 2025                                                                  | the environment's known test organisations, in `test/support/api.js` (the same as the API's Postman collection)    |
+| neither                                                                                                      | the first of each kind in the `producer-material-totals-by-submitter` response; the check fails if there isn't one |
 
 When a known organisation's data changes, update its ID in `test/support/api.js` and in the API's Postman collection.
 

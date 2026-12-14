@@ -51,30 +51,52 @@ export function gatewayHeaders(env = process.env) {
 
 export const packagingYear = Number(process.env.PACKAGING_YEAR || 2025)
 
-// Real submitters with approved packaging data, one of each type, per CDP environment: the same IDs as the API's Postman
-// collection (waste-submit-reg-packaging-api, postman/). They're test organisations, and they only have data for the year
-// named here.
+// Real organisations with approved packaging data, per CDP environment: the same IDs as the API's Postman collection
+// (waste-submit-reg-packaging-api, postman/). They're test organisations, and they only have data for the year named
+// here.
+//   directRegistrant  a direct registrant: itself among its producers
+//   complianceScheme  a compliance scheme: its members, never itself
+//   holdingCompany    a direct registrant with subsidiaries: itself and at least one subsidiary
+//   joinerLeaver      a submitter with at least one producer that joined or left in the year
+//   schemeMember      a compliance scheme's member, which isn't a submitter itself: nothing by its own ID
 export const KNOWN_SUBMITTERS = {
   dev: {
     year: 2025,
     directRegistrant: '1e62e8a8-9818-4680-b229-89ecb721e997',
-    complianceScheme: 'b9e6fe13-e2cc-4bdb-aa41-e2059ca1bac2'
+    complianceScheme: 'b9e6fe13-e2cc-4bdb-aa41-e2059ca1bac2',
+    holdingCompany: '223d0ce7-f366-4f7e-992b-5a9a00e01a50',
+    joinerLeaver: '9837abc5-87d5-483f-aef7-946325cc8587',
+    schemeMember: 'abeb6bad-7e78-4bac-a99f-a41bca251eba'
   },
   test: {
     year: 2025,
     directRegistrant: '016380dc-aa9d-4ca8-a6b2-26106cc45722',
-    complianceScheme: 'f086c0dc-8e1e-465b-b1e4-28c1c7178927'
+    complianceScheme: 'f086c0dc-8e1e-465b-b1e4-28c1c7178927',
+    holdingCompany: '75f90c83-c11d-4f49-905d-0dfc754404e5',
+    joinerLeaver: 'affb3e5e-8bea-44a4-a855-cf4ac16a031e',
+    schemeMember: 'a7624e97-c8ec-4016-9499-b4c852099d8d'
   }
 }
 
-// The submitter of each type to ask for: DIRECT_REGISTRANT_ID or COMPLIANCE_SCHEME_ID when set, otherwise the known one
-// for the environment and year. Undefined when there's neither (perf-test, a local API, another year): the checks then
-// take the first submitter of that type from the by-submitter endpoint.
+// The variable that overrides each known organisation, in any environment.
+export const KNOWN_SUBMITTER_VARIABLES = {
+  directRegistrant: 'DIRECT_REGISTRANT_ID',
+  complianceScheme: 'COMPLIANCE_SCHEME_ID',
+  holdingCompany: 'HOLDING_COMPANY_ID',
+  joinerLeaver: 'JOINER_LEAVER_ID',
+  schemeMember: 'SCHEME_MEMBER_ID'
+}
+
+// The organisation of each kind to ask for: its variable when set, otherwise the known one for the environment and
+// year. Undefined when there's neither (perf-test, a local API, another year): the checks then find one in the
+// by-submitter response.
 export function knownSubmitters(env = process.env, year = packagingYear) {
   const known = KNOWN_SUBMITTERS[env.ENVIRONMENT]
   const forYear = known?.year === year ? known : {}
-  return {
-    DirectRegistrant: env.DIRECT_REGISTRANT_ID || forYear.directRegistrant,
-    ComplianceScheme: env.COMPLIANCE_SCHEME_ID || forYear.complianceScheme
-  }
+  return Object.fromEntries(
+    Object.entries(KNOWN_SUBMITTER_VARIABLES).map(([kind, variable]) => [
+      kind,
+      env[variable] || forYear[kind]
+    ])
+  )
 }
