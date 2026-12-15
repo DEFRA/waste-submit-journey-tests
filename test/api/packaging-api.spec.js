@@ -18,12 +18,13 @@ import {
 // (apiBaseUrl in test/support/api.js).
 
 const TILE_FIELDS = [
+  'id',
   'name',
   'year',
   'openingDate',
   'deadlineDate',
   'isOpen',
-  'dataPeriods'
+  'dataCollectionPeriods'
 ]
 const COMPLIANCE_SCHEME = { submitterType: 'ComplianceScheme' }
 
@@ -233,6 +234,14 @@ test.describe('without valid credentials', () => {
       'producer material totals by submitter',
       `packaging/${packagingYear}/producer-material-totals-by-submitter`
     ],
+    [
+      'finding a packaging submission',
+      `packaging/submissions?organisationId=${UNKNOWN_ORGANISATION}&submissionPeriodId=1`
+    ],
+    [
+      "a packaging submission's file",
+      `packaging/submissions/${ANY_SUBMITTER}/files/${ANY_SUBMITTER}/content`
+    ],
     ONE_SUBMITTER
   ]
 
@@ -305,7 +314,7 @@ test.describe('published endpoints', () => {
     })
   })
 
-  test('packaging submission periods, with their data periods', async ({
+  test('packaging submission periods, with their data collection periods', async ({
     request
   }) => {
     const response = await request.get('submission-periods/packaging')
@@ -315,13 +324,14 @@ test.describe('published endpoints', () => {
     expect(periods.length).toBeGreaterThan(0)
     expect(Object.keys(periods[0])).toEqual(
       expect.arrayContaining([
+        'id',
         'name',
         'year',
         'openingDate',
         'visibleFromDate',
         'deadlineDate',
         'registrationYear',
-        'dataPeriods'
+        'dataCollectionPeriods'
       ])
     )
   })
@@ -345,6 +355,32 @@ test.describe('published endpoints', () => {
     expect(one.status()).toBe(200)
     const { items } = await one.json()
     expect(items.map((tile) => tile.name)).toEqual([tiles[0].name])
+  })
+
+  // An organisation no one has uploaded for, so the answer is the same in every environment.
+  test('finding a packaging submission for a period not started is not found', async ({
+    request
+  }) => {
+    const periods = await request.get('submission-periods/packaging')
+    const { items } = await periods.json()
+
+    const response = await request.get('packaging/submissions', {
+      params: {
+        organisationId: UNKNOWN_ORGANISATION,
+        submissionPeriodId: items[0].id
+      },
+      headers: {
+        ...gatewayHeaders(),
+        Accept: 'application/json',
+        Authorization: apiAuthorization(),
+        'X-User-Id': UNKNOWN_ORGANISATION,
+        'X-User-Type': 'Producer',
+        'X-Organisation-Id': UNKNOWN_ORGANISATION
+      }
+    })
+
+    expect(response.status()).toBe(404)
+    expect((await response.json()).errorCode).toBe('packaging.not_started')
   })
 
   test.describe('producer material totals', () => {

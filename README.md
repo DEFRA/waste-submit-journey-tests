@@ -351,7 +351,7 @@ journey tests, both in `test/security/`:
 ZAP only sees the pages the tests reach. `test/specs/pages.spec.js` goes to every page and form the frontend has
 (about, cookies, saving cookie settings, the banner's accept and reject, page not found, and the report packaging
 data journey: the periods, the start page in English and Welsh, the upload page, and a file uploaded, checked and
-ready on check your upload), so the security run covers
+downloaded from check your upload, then submitted), so the security run covers
 them without the `@accessibility` tests. **When the frontend gets a new page or form, add a test for it there**, or
 ZAP never scans it.
 
@@ -603,6 +603,8 @@ keeps no file. The API stub then says the file is being checked for three second
   needs the frontend's uploader and bucket settings in that environment.
 - **The form sent with no file is tested here too.** The uploader stub remembers an upload whose form had no file,
   and says so when the frontend asks, as the real uploader does.
+- **Submitting is only tested here**, never against a deployed frontend (`test/support/submitting.js`). It can't be
+  undone: the real API would then take no more uploads for the period, and every later run would fail.
 - **Not covered here:** a file the uploader rejects, such as one with a virus. The stubs can't play that; the
   frontend's own tests cover it.
 
