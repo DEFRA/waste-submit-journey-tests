@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  activeScanThreads,
   checkActiveScanTarget,
+  DEFAULT_ACTIVE_SCAN_THREADS,
   runsActiveScan,
   runsApi,
   runsFrontend,
@@ -176,6 +178,25 @@ describe('checkActiveScanTarget', () => {
           profile,
           'https://waste-submit-reg-packaging-fe.prod.cdp-int.defra.cloud'
         )
+      )
+    }
+  })
+})
+
+describe('activeScanThreads', () => {
+  it('is 8 unless ZAP_ACTIVE_SCAN_THREADS says otherwise', () => {
+    assert.equal(DEFAULT_ACTIVE_SCAN_THREADS, 8)
+    assert.equal(activeScanThreads({}), 8)
+    assert.equal(activeScanThreads({ ZAP_ACTIVE_SCAN_THREADS: '' }), 8)
+    assert.equal(activeScanThreads({ ZAP_ACTIVE_SCAN_THREADS: '4' }), 4)
+    assert.equal(activeScanThreads({ ZAP_ACTIVE_SCAN_THREADS: '24' }), 24)
+  })
+
+  it('refuses a count that is not a whole number from 1 to 24', () => {
+    for (const value of ['0', '25', '2.5', 'many', '-1']) {
+      assert.throws(
+        () => activeScanThreads({ ZAP_ACTIVE_SCAN_THREADS: value }),
+        /ZAP_ACTIVE_SCAN_THREADS must be a whole number from 1 to 24/
       )
     }
   })

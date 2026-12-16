@@ -155,7 +155,14 @@ class Zap {
     })
   }
 
-  async startActiveScan({ url, contextId }) {
+  // threadsPerHost: how many requests the scan sends at once (activeScanThreads in profile.js). ZAP keeps the option
+  // across sessions, so it's set on every scan.
+  async startActiveScan({ url, contextId, threadsPerHost }) {
+    if (threadsPerHost !== undefined) {
+      await this.json('/JSON/ascan/action/setOptionThreadPerHost/', {
+        Integer: String(threadsPerHost)
+      })
+    }
     const { scan } = await this.json('/JSON/ascan/action/scan/', {
       url,
       recurse: 'true',

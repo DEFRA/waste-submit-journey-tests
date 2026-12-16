@@ -183,3 +183,32 @@ describe('Zap.activeScanMessages', () => {
     })
   })
 })
+
+describe('Zap.startActiveScan', () => {
+  it('sets how many requests the scan sends at once before starting it', async () => {
+    const { zap, calls } = fakeZap([0])
+
+    await zap.startActiveScan({
+      url: 'https://frontend',
+      contextId: '1',
+      threadsPerHost: 8
+    })
+
+    assert.deepEqual(
+      calls.map(({ path }) => path),
+      ['/JSON/ascan/action/setOptionThreadPerHost/', '/JSON/ascan/action/scan/']
+    )
+    assert.deepEqual(calls[0].params, { Integer: '8' })
+  })
+
+  it("leaves ZAP's thread count alone when none is given", async () => {
+    const { zap, calls } = fakeZap([0])
+
+    await zap.startActiveScan({ url: 'https://frontend', contextId: '1' })
+
+    assert.deepEqual(
+      calls.map(({ path }) => path),
+      ['/JSON/ascan/action/scan/']
+    )
+  })
+})

@@ -81,3 +81,23 @@ export function checkActiveScanTarget(profile, baseURL) {
 // the platform proxy, so it's slower; 60 minutes keeps the whole run, journeys included, inside the Portal's limit.
 export const scanTimeLimitMinutes = (profile) =>
   profile === 'security-cdp' ? 60 : 30
+
+// How many requests ZAP's active scan sends at once. Left to ZAP it's twice the machine's cores (24 on a 12-core laptop,
+// 8 on a 4-core GitHub runner), and the DOM-based cross-site scripting rule (40026) drives a headless Firefox in each of
+// them, about 0.4 GiB apiece: 24 of them filled a 12 GiB Docker VM and ZAP was killed. A fixed count keeps ZAP's memory
+// the same everywhere, under the limit compose.yml gives it. ZAP_ACTIVE_SCAN_THREADS changes it, from 1 to 24.
+export const DEFAULT_ACTIVE_SCAN_THREADS = 8
+
+export function activeScanThreads(env = process.env) {
+  const value = env.ZAP_ACTIVE_SCAN_THREADS
+  if (value === undefined || value === '') {
+    return DEFAULT_ACTIVE_SCAN_THREADS
+  }
+  const threads = Number(value)
+  if (!Number.isInteger(threads) || threads < 1 || threads > 24) {
+    throw new Error(
+      `ZAP_ACTIVE_SCAN_THREADS must be a whole number from 1 to 24, not ${value}`
+    )
+  }
+  return threads
+}

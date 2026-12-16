@@ -62,7 +62,11 @@ async function runActiveScan(zap, origin, cookieHeader) {
       exclude: scanExclusions(origin, profile)
     })
 
-    scanId = await zap.startActiveScan({ url: origin, contextId })
+    scanId = await zap.startActiveScan({
+      url: origin,
+      contextId,
+      threadsPerHost: activeScanThreads()
+    })
     let logged = Date.now()
     // At its time limit this stops the scan itself, and says it didn't finish.
     const finished = await zap.waitForActiveScan(scanId, {

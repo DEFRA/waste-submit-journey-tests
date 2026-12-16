@@ -467,6 +467,18 @@ COMPOSE_FILE=compose.yml:compose.b2c-stub.yml WASTE_SUBMIT_REG_PACKAGING_FE_B2C_
 
 It takes the journeys' time plus up to 30 minutes.
 
+#### ZAP's memory
+
+ZAP's DOM-based cross-site scripting rule (40026) drives a headless Firefox for each request the scan sends at once,
+about 0.4 GiB each. Left to itself, ZAP sends twice the machine's cores at once: 24 browsers on a 12-core laptop filled
+a 12 GiB Docker VM and ZAP was killed. So the scan always sends **8** at once (`activeScanThreads` in
+`test/support/profile.js`), on any machine and on perf-test, where it also limits the load. Locally that peaks at about
+6 GiB, and it finished in under 5 minutes. `ZAP_ACTIVE_SCAN_THREADS` (1 to 24) changes it for a run.
+
+`compose.yml` limits ZAP's container to 7 GiB, so a runaway can't take the frontend and the rest of the stack with it.
+Give Docker at least 10 GiB. If ZAP is stopped part-way through a scan, the next run's setup removes the signed-in
+session the scan left in ZAP.
+
 ### Active scan of perf-test
 
 The `security-cdp` profile runs the same journeys and [active scan](#active-scan) from the CDP Portal against the
