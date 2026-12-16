@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { assessAlerts, describeFinding } from '../support/zap.js'
+import { Zap, assessAlerts, describeFinding } from '../support/zap.js'
 
 const alert = (overrides) => ({
   pluginId: '10038',
@@ -96,5 +96,84 @@ describe('describeFinding', () => {
       describeFinding(finding),
       '[Medium] Content Security Policy (CSP) Header Not Set (ZAP rule 10038) on http://frontend/one'
     )
+  })
+})
+
+// A ZAP whose active scan reports each progress value in turn, and records the API calls made to it.
+function fakeZap(progressValues) {
+  const zap = new Zap('http://zap')
+  const calls = []
+  let next = 0
+  zap.json = async (path, params) => {
+    calls.push({ path, params })
+    if (path === '/JSON/ascan/view/status/') {
+      const status = progressValues[Math.min(next, progressValues.length - 1)]
+      next += 1
+      return { status: String(status) }
+    }
+    return { Result: 'OK' }
+  }
+  return { zap, calls }
+}
+
+describe('Zap.waitForActiveScan', () => {
+  it('waits until the scan reaches 100%', async () => {
+    const { zap, calls } = fakeZap([10, 60, 100])
+
+    const result = await zap.waitForActiveScan('1', {
+      timeout: 1_000,
+      interval: 1
+    })
+
+    assert.deepEqual(result, { completed: true, progress: 100 })
+    assert.equal(
+      calls.some(({ path }) => path === '/JSON/ascan/action/stop/'),
+      false
+    )
+  })
+
+  it('stops a scan still running at the deadline and says it did not finish', async () => {
+    const { zap, calls } = fakeZap([40])
+
+    const result = await zap.waitForActiveScan('7', {
+      timeout: 20,
+      interval: 5
+    })
+
+    assert.deepEqual(result, { completed: false, progress: 40 })
+    assert.deepEqual(
+      calls.filter(({ path }) => path === '/JSON/ascan/action/stop/'),
+      [{ path: '/JSON/ascan/action/stop/', params: { scanId: '7' } }]
+    )
+  })
+})
+
+describe('Zap.activeScanMessages', () => {
+  it('reads every message the scan sent, a batch at a time, keeping only the headers', async () => {
+    const zap = new Zap('http://zap')
+    const asked = []
+    zap.json = async (path, params) => {
+      if (path === '/JSON/ascan/view/messagesIds/') {
+        return { messagesIds: ['1', '2', '3'] }
+      }
+      asked.push(params.ids)
+      // As ZAP 2.17 answers core/view/messagesById.
+      return {
+        messagesById: params.ids.split(',').map((id) => ({
+          id,
+          requestHeader: `GET https://localhost:3000/${id} HTTP/1.1`,
+          responseHeader: 'HTTP/1.1 200 OK',
+          responseBody: '<html>…</html>'
+        }))
+      }
+    }
+
+    const messages = await zap.activeScanMessages('0', { batch: 2 })
+
+    assert.deepEqual(asked, ['1,2', '3'])
+    assert.deepEqual(messages[2], {
+      requestHeader: 'GET https://localhost:3000/3 HTTP/1.1',
+      responseHeader: 'HTTP/1.1 200 OK'
+    })
   })
 })

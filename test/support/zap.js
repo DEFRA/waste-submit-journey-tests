@@ -90,6 +90,133 @@ class Zap {
     )
   }
 
+  // Every URL ZAP has seen under baseUrl: the pages the journeys reached.
+  async urls(baseUrl) {
+    const { urls } = await this.json('/JSON/core/view/urls/', {
+      baseurl: baseUrl
+    })
+    return urls
+  }
+
+  // ZAP still passes on a request matching one of these, but doesn't record it: it isn't scanned, passively or
+  // actively, and ZAP never fetches it again.
+  async excludeFromProxy(regexes) {
+    for (const regex of regexes) {
+      await this.json('/JSON/core/action/excludeFromProxy/', { regex })
+    }
+  }
+
+  // The active scan (test/support/zap-active.js). A context holds what it may attack: without one, inScopeOnly means
+  // nothing to ZAP. Contexts and scan exclusions belong to the session, so newSession clears them.
+  async newContext(name, { include, exclude = [] }) {
+    const { contextId } = await this.json('/JSON/context/action/newContext/', {
+      contextName: name
+    })
+    await this.json('/JSON/context/action/includeInContext/', {
+      contextName: name,
+      regex: include
+    })
+    for (const regex of exclude) {
+      await this.json('/JSON/context/action/excludeFromContext/', {
+        contextName: name,
+        regex
+      })
+      await this.json('/JSON/ascan/action/excludeFromScan/', { regex })
+    }
+    return contextId
+  }
+
+  // Sends cookieHeader as the Cookie header of every request ZAP sends to urlRegex, the active scan's included. ZAP
+  // keeps replacer rules across sessions, so remove it when done.
+  async replaceCookieHeader({ description, urlRegex, cookieHeader }) {
+    await this.removeReplacerRule(description)
+    await this.json('/JSON/replacer/action/addRule/', {
+      description,
+      enabled: 'true',
+      matchType: 'REQ_HEADER',
+      matchRegex: 'false',
+      matchString: 'Cookie',
+      replacement: cookieHeader,
+      initiators: '',
+      url: urlRegex
+    })
+  }
+
+  async removeReplacerRule(description) {
+    const { rules } = await this.json('/JSON/replacer/view/rules/')
+    if (rules.some((rule) => rule.description === description)) {
+      await this.json('/JSON/replacer/action/removeRule/', { description })
+    }
+  }
+
+  async disableScanners(ids) {
+    await this.json('/JSON/ascan/action/disableScanners/', {
+      ids: ids.join(',')
+    })
+  }
+
+  async startActiveScan({ url, contextId }) {
+    const { scan } = await this.json('/JSON/ascan/action/scan/', {
+      url,
+      recurse: 'true',
+      inScopeOnly: 'false',
+      contextId
+    })
+    return scan
+  }
+
+  async activeScanProgress(scanId) {
+    const { status } = await this.json('/JSON/ascan/view/status/', { scanId })
+    return Number(status)
+  }
+
+  stopActiveScan(scanId) {
+    return this.json('/JSON/ascan/action/stop/', { scanId })
+  }
+
+  // Waits for the active scan to reach 100%, or stops it at the deadline. A scan stopped early hasn't attacked every
+  // page, so the caller fails the run on completed: false.
+  async waitForActiveScan(
+    scanId,
+    { timeout, interval = 5_000, onProgress = () => {} }
+  ) {
+    const deadline = Date.now() + timeout
+    let progress = await this.activeScanProgress(scanId)
+    while (progress < 100 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, interval))
+      progress = await this.activeScanProgress(scanId)
+      onProgress(progress)
+    }
+    if (progress < 100) {
+      await this.stopActiveScan(scanId)
+      return { completed: false, progress }
+    }
+    return { completed: true, progress }
+  }
+
+  // Each request the active scan sent, with the response's status and Location (test/support/zap-active.js). Read
+  // a batch at a time: a scan sends thousands, each with its response body.
+  async activeScanMessages(scanId, { batch = 100 } = {}) {
+    const { messagesIds } = await this.json('/JSON/ascan/view/messagesIds/', {
+      scanId
+    })
+    const messages = []
+    for (let start = 0; start < messagesIds.length; start += batch) {
+      const ids = messagesIds.slice(start, start + batch).join(',')
+      const { messagesById } = await this.json(
+        '/JSON/core/view/messagesById/',
+        { ids }
+      )
+      messages.push(
+        ...messagesById.map(({ requestHeader, responseHeader }) => ({
+          requestHeader,
+          responseHeader
+        }))
+      )
+    }
+    return messages
+  }
+
   async alerts(baseUrl) {
     const { alerts } = await this.json('/JSON/alert/view/alerts/', {
       baseurl: baseUrl
