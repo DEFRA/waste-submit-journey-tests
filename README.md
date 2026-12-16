@@ -378,7 +378,7 @@ ZAP runs in Docker, from this repo's `compose.yml`, along with the frontend and 
 (regulator profile), or the frontend's own `npm run dev`.
 
 ```bash
-docker compose up -d --wait   # the frontend and its HTTPS proxy, ZAP, waste-submit-stubs, Redis, MongoDB, LocalStack
+docker compose up -d --wait   # the frontend and its HTTPS proxy, ZAP, waste-submit-stubs, Redis, MongoDB, Floci
 npm run test:security         # the journey tests (not @accessibility) through ZAP, then the alert check
 docker compose down           # when you're done
 ```

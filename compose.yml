@@ -3,9 +3,9 @@
 # This template provides comparable infrastructure to the real environment.
 #   - mongodb
 #   - redis
-#   - localstack (s3, sqs, sns)
+#   - floci (s3, sqs, sns)
 #
-# Both mongo and localstack have init scripts included for setting up resources
+# Both mongo and floci have init scripts included for setting up resources
 # on startup. These scripts are in docker/scripts.
 #
 # Playwright runs the browser on the host (or the GitHub runner), not in a container. It opens the frontend at
@@ -31,21 +31,15 @@ services:
       start_period: 5s
       retries: 3
 ################################################################################
-  localstack:
-    image: localstack/localstack:3.2.0
+  # Emulates AWS (S3, SQS, SNS, DynamoDB), as LocalStack did. See https://floci.io. Its health check is in the image.
+  floci:
+    image: floci/floci:latest-compat
     environment:
-      - LOCALSTACK_HOST=127.0.0.1
-      - SERVICES=s3,sqs,sns,dynamodb
-      - LS_LOG=WARN
+      - FLOCI_DEFAULT_REGION=eu-west-2
     env_file:
       - ./docker/config/defaults.env
     volumes:
-      - ./docker/scripts/localstack:/etc/localstack/init/ready.d
-    healthcheck:
-      test: ["CMD", "curl", "localhost:4566"]
-      interval: 5s
-      start_period: 5s
-      retries: 3
+      - ./docker/scripts/floci:/etc/floci/init/start.d:ro
 
 ################################################################################
   redis:
