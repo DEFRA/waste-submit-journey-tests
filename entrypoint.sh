@@ -47,6 +47,8 @@ stop_zap() {
 # tests (the default run includes them too). The default run goes through ZAP, which fails it on any High or Medium
 # security alert (test/security). frontend is that run without the API checks, for after a deployment of the
 # frontend. api runs only the API checks (test/api), for after a deployment of the API: no browser, so no ZAP.
+# security-cdp is the frontend run followed by ZAP's active scan, through the same ZAP; playwright.config.js refuses it
+# anywhere but perf-test (test/support/profile.js).
 # playwright.config.js reads PROFILE itself to choose the tests (test/support/profile.js), and an unknown value
 # fails there.
 if [ "$PROFILE" = "compatibility" ]; then
