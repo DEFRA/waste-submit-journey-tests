@@ -288,16 +288,8 @@ test.describe('redirects stay on the site', { tag: '@security' }, () => {
     { name: 'an absolute URL', returnUrl: 'https://evil.example/' },
     { name: 'a protocol-relative URL', returnUrl: '//evil.example/' },
     { name: 'an encoded backslash', returnUrl: '/%5Cevil.example/' },
-    {
-      name: 'a backslash',
-      returnUrl: '/\\evil.example/',
-      gap: 'redirect-backslash'
-    },
-    {
-      name: 'a tab',
-      returnUrl: '/\t/evil.example/',
-      gap: 'redirect-backslash'
-    }
+    { name: 'a backslash', returnUrl: '/\\evil.example/' },
+    { name: 'a tab', returnUrl: '/\t/evil.example/' }
   ]
 
   for (const { name, returnUrl, gap } of RETURN_URLS) {
