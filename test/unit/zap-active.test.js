@@ -5,6 +5,7 @@ import {
   assessActiveScan,
   describeActiveScanProblems,
   isExcludedFromScan,
+  isRefused,
   isSignInRedirect,
   originRegex,
   scanExclusions,
@@ -12,6 +13,8 @@ import {
 } from '../support/zap-active.js'
 
 const ORIGIN = 'https://localhost:3000'
+// A well-formed anti-CSRF token: 43 base64url characters, as @hapi/crumb makes them.
+const TOKEN = 'aB3_-xYz0123456789aB3_-xYz0123456789aB3_-xY'
 
 const request = (path, overrides = {}) => ({
   method: 'GET',
@@ -119,6 +122,29 @@ describe('toRequest', () => {
     )
   })
 
+  it("reads a POST's crumb, form-encoded or JSON, and gives a GET none", () => {
+    const post = (requestBody) =>
+      toRequest({
+        requestHeader: `POST ${ORIGIN}/report-packaging-data HTTP/1.1\r\n\r\n`,
+        requestBody,
+        responseHeader: 'HTTP/1.1 403 Forbidden\r\n\r\n'
+      }).crumb
+
+    assert.equal(post(`period=2026-H1&crumb=${TOKEN}`), TOKEN)
+    assert.equal(post(`{"confirm":true,"crumb":"${TOKEN}"}`), TOKEN)
+    assert.equal(post('period=2026-H1'), undefined)
+    assert.equal(post('{"crumb":'), undefined)
+    assert.equal(post(undefined), undefined)
+    assert.equal(
+      'crumb' in
+        toRequest({
+          requestHeader: `GET ${ORIGIN}/ HTTP/1.1\r\n\r\n`,
+          responseHeader: 'HTTP/1.1 403 Forbidden\r\n\r\n'
+        }),
+      false
+    )
+  })
+
   it('has no status for a request that got no response', () => {
     assert.equal(
       toRequest({
@@ -172,8 +198,22 @@ describe('assessActiveScan', () => {
 
     assert.deepEqual(result.pagesNotAttacked, [])
     assert.deepEqual(result.pagesAttacked, [
-      { path: '/report-packaging-data', requests: 1 },
-      { path: '/report-packaging-data/start', requests: 1 }
+      {
+        path: '/report-packaging-data',
+        requests: 1,
+        crumbAttacks: 0,
+        forbidden: 0,
+        refused: 0,
+        refusedShare: 0
+      },
+      {
+        path: '/report-packaging-data/start',
+        requests: 1,
+        crumbAttacks: 0,
+        forbidden: 0,
+        refused: 0,
+        refusedShare: 0
+      }
     ])
     assert.equal(result.requestsSent, 3)
     assert.deepEqual(describeActiveScanProblems(result), [])
@@ -264,5 +304,160 @@ describe('assessActiveScan', () => {
     })
 
     assert.deepEqual(result.pagesNotAttacked, [])
+  })
+})
+
+describe('isRefused', () => {
+  const post = (crumb, status = 403) =>
+    request('/report-packaging-data', { method: 'POST', status, crumb })
+
+  it('is a 403 to a POST that still carries a well-formed crumb: something other than the crumb check refused it', () => {
+    assert.equal(TOKEN.length, 43)
+    assert.equal(isRefused(post(TOKEN)), true)
+  })
+
+  it('is any 403 to a GET, which the crumb check never sees', () => {
+    assert.equal(
+      isRefused(request('/report-packaging-data', { status: 403 })),
+      true
+    )
+  })
+
+  it('is not the crumb check refusing a crumb ZAP attacked, removed or replaced', () => {
+    for (const crumb of [
+      `${TOKEN}'`,
+      `${TOKEN}<script>alert(1)</script>`,
+      "' OR '1'='1",
+      '',
+      undefined,
+      TOKEN.slice(1)
+    ]) {
+      assert.equal(isRefused(post(crumb)), false, String(crumb))
+    }
+  })
+
+  it('is not any other status', () => {
+    for (const status of [200, 302, 400, 401, 500, undefined]) {
+      assert.equal(
+        isRefused(
+          request('/report-packaging-data', {
+            method: 'POST',
+            status,
+            crumb: TOKEN
+          })
+        ),
+        false,
+        String(status)
+      )
+    }
+  })
+})
+
+describe('assessActiveScan: refused requests', () => {
+  const page = '/report-packaging-data'
+  const post = (crumb, status) =>
+    request(page, { method: 'POST', status, crumb })
+  const scanOf = (...requests) =>
+    assess({
+      scanRequests: [request('/report-packaging-data/start'), ...requests]
+    })
+
+  it('counts the 403s per page, and the share refused of the requests that could have reached it (not the crumb attacks)', () => {
+    const result = scanOf(
+      post(TOKEN, 200),
+      post(`${TOKEN}'`, 403),
+      post(TOKEN, 403),
+      request(page, { status: 403 })
+    )
+
+    assert.deepEqual(result.pagesAttacked[0], {
+      path: page,
+      requests: 4,
+      crumbAttacks: 1,
+      forbidden: 3,
+      refused: 2,
+      refusedShare: 0.67
+    })
+    assert.deepEqual(describeActiveScanProblems(result), [])
+  })
+
+  it('passes when the crumb check refuses every attack on the crumb, as it should', () => {
+    const result = scanOf(
+      post(`${TOKEN}'`, 403),
+      post('<script>', 403),
+      post(undefined, 403)
+    )
+
+    assert.equal(result.pagesAttacked[0].refused, 0)
+    assert.deepEqual(describeActiveScanProblems(result), [])
+  })
+
+  const times = (n, make) => Array.from({ length: n }, make)
+
+  it("fails when most of a page's attack requests were refused, naming the page and the counts", () => {
+    const result = scanOf(
+      ...times(6, () => post(TOKEN, 403)),
+      ...times(4, () => post(TOKEN, 200))
+    )
+
+    const [problem] = describeActiveScanProblems(result)
+    assert.match(problem, /refused with a 403 before they reached the page/)
+    assert.match(problem, /\/report-packaging-data \(6 of 10\)/)
+  })
+
+  it('looks at every path the scan attacked, not only the report pages: the cookie banner posts to /cookies', () => {
+    const cookies = (status) =>
+      request('/cookies', { method: 'POST', status, crumb: TOKEN })
+    const result = scanOf(...times(9, () => cookies(403)), cookies(302))
+
+    assert.deepEqual(result.refusedPaths, [
+      {
+        path: '/cookies',
+        requests: 10,
+        crumbAttacks: 0,
+        forbidden: 9,
+        refused: 9,
+        refusedShare: 0.9
+      }
+    ])
+    assert.ok(
+      describeActiveScanProblems(result).some((problem) =>
+        /\/cookies \(9 of 10\)/.test(problem)
+      )
+    )
+  })
+
+  it('leaves a path with too few requests to judge, so one stray 403 does not fail the run', () => {
+    const result = scanOf(...times(9, () => post(TOKEN, 403)))
+
+    assert.equal(result.refusedPaths[0].refusedShare, 1)
+    assert.deepEqual(describeActiveScanProblems(result), [])
+  })
+
+  it('judges the share without the crumb attacks, so a page with several form fields can still fail', () => {
+    const result = scanOf(
+      ...times(10, () => post(`${TOKEN}'`, 403)),
+      ...times(8, () => post(TOKEN, 403)),
+      ...times(2, () => post(TOKEN, 200))
+    )
+
+    assert.equal(result.pagesAttacked[0].refusedShare, 0.8)
+    assert.match(
+      describeActiveScanProblems(result).join('\n'),
+      /\/report-packaging-data \(8 of 20\)/
+    )
+  })
+
+  it('leaves out the static files, whose folders are a 403 to anyone', () => {
+    const result = scanOf(
+      ...times(20, () => request('/public/assets', { status: 403 }))
+    )
+
+    assert.deepEqual(result.refusedPaths, [])
+    assert.ok(
+      !describeActiveScanProblems(result).some((problem) =>
+        /refused/.test(problem)
+      )
+    )
   })
 })

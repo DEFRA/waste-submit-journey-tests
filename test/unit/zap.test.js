@@ -149,7 +149,7 @@ describe('Zap.waitForActiveScan', () => {
 })
 
 describe('Zap.activeScanMessages', () => {
-  it('reads every message the scan sent, a batch at a time, keeping only the headers', async () => {
+  it("reads every message the scan sent, a batch at a time, keeping the headers and a POST's body", async () => {
     const zap = new Zap('http://zap')
     const asked = []
     zap.json = async (path, params) => {
@@ -161,7 +161,8 @@ describe('Zap.activeScanMessages', () => {
       return {
         messagesById: params.ids.split(',').map((id) => ({
           id,
-          requestHeader: `GET https://localhost:3000/${id} HTTP/1.1`,
+          requestHeader: `${id === '2' ? 'POST' : 'GET'} https://localhost:3000/${id} HTTP/1.1`,
+          requestBody: id === '2' ? 'crumb=abc' : '',
           responseHeader: 'HTTP/1.1 200 OK',
           responseBody: '<html>…</html>'
         }))
@@ -171,6 +172,11 @@ describe('Zap.activeScanMessages', () => {
     const messages = await zap.activeScanMessages('0', { batch: 2 })
 
     assert.deepEqual(asked, ['1,2', '3'])
+    assert.deepEqual(messages[1], {
+      requestHeader: 'POST https://localhost:3000/2 HTTP/1.1',
+      requestBody: 'crumb=abc',
+      responseHeader: 'HTTP/1.1 200 OK'
+    })
     assert.deepEqual(messages[2], {
       requestHeader: 'GET https://localhost:3000/3 HTTP/1.1',
       responseHeader: 'HTTP/1.1 200 OK'

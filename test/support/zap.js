@@ -208,10 +208,14 @@ class Zap {
         { ids }
       )
       messages.push(
-        ...messagesById.map(({ requestHeader, responseHeader }) => ({
-          requestHeader,
-          responseHeader
-        }))
+        ...messagesById.map(
+          ({ requestHeader, requestBody, responseHeader }) => ({
+            requestHeader,
+            // Only a POST's body says anything the checks use (its anti-CSRF token); the rest would only take memory.
+            ...(requestHeader.startsWith('POST ') && { requestBody }),
+            responseHeader
+          })
+        )
       )
     }
     return messages
