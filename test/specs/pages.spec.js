@@ -4,11 +4,17 @@ import { CookieBanner } from '#components/cookie-banner.js'
 import { AboutPage } from '#page-objects/about.page.js'
 import { CookiesPage } from '#page-objects/cookies.page.js'
 import { Page } from '#page-objects/page.js'
+import { ReportPackagingDataCheckYourUploadPage } from '#page-objects/report-packaging-data-check-your-upload.page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
+import { ReportPackagingDataSubmittedPage } from '#page-objects/report-packaging-data-submitted.page.js'
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { COOKIES } from '#support/security.js'
 import { signInAgainIfAsked } from '#support/sign-in.js'
+import {
+  SUBMITTING_IS_NOT_SAFE,
+  submittingIsSafe
+} from '#support/submitting.js'
 
 // The check your upload page's address names the submission it is about.
 const CHECK_YOUR_UPLOAD_URL =
@@ -256,6 +262,7 @@ test.describe('the pages a user can reach', () => {
     await expect(uploadPage.pageHeading).toHaveText('Upload packaging data')
     await expect(uploadPage.caption).toHaveText('January to June 2026 (H1)')
     await expect(uploadPage.fileInput).toHaveAttribute('accept', '.csv')
+    await expect(uploadPage.chooseFileButton).toBeVisible()
   })
 
   test('uploading a packaging data file waits while it is checked, then goes on to check your upload', async ({
@@ -337,6 +344,96 @@ test.describe('the pages a user can reach', () => {
       '#packaging-report-file'
     )
     await expect(uploadPage.fileInputError).toContainText('Select a CSV file')
+  })
+
+  test('the uploaded file downloads from check your upload', async ({
+    page
+  }) => {
+    test.setTimeout(120_000)
+    const checkPage = new ReportPackagingDataCheckYourUploadPage(page)
+
+    await checkPage.open()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      checkPage.uploadedFileLink.click()
+    ])
+
+    expect(await download.failure()).toBeNull()
+    expect(download.suggestedFilename()).toMatch(/\.csv$/)
+  })
+
+  test('submitting without confirming the data is accurate shows an error on check your upload', async ({
+    page
+  }) => {
+    test.setTimeout(120_000)
+    const checkPage = new ReportPackagingDataCheckYourUploadPage(page)
+
+    await checkPage.open()
+    await checkPage.submitButton.click()
+
+    await expect(checkPage.errorSummaryLink).toHaveText(
+      'Confirm that the data you are submitting is accurate'
+    )
+    await expect(checkPage.pageHeading).toHaveText('Check your upload')
+  })
+
+  test.describe('submitting packaging data', () => {
+    // eslint-disable-next-line playwright/no-skipped-test -- submitting can't be undone with the real API
+    test.skip(
+      ({ baseURL }) => !submittingIsSafe(baseURL),
+      SUBMITTING_IS_NOT_SAFE
+    )
+    test.setTimeout(120_000)
+
+    test('shows the packaging report submitted page', async ({ page }) => {
+      const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+      await submittedPage.open()
+
+      await expect(page).toHaveURL(
+        /\/report-packaging-data\/upload-success\?submission=[0-9a-f-]{36}$/
+      )
+      await expect(submittedPage.pageHeading).toHaveText(
+        'Packaging report submitted'
+      )
+      await expect(submittedPage.panelBody).toHaveText(
+        'January to June 2026 (H1)'
+      )
+      await expect(submittedPage.whatHappensNextHeading).toHaveText(
+        'What happens next'
+      )
+    })
+
+    for (const [name, link] of [
+      ['view the status of your packaging report', 'viewStatusLink'],
+      ['Return to Report packaging data', 'returnLink']
+    ]) {
+      test(`the "${name}" link on the submitted page goes to Report packaging data`, async ({
+        page
+      }) => {
+        const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+        await submittedPage.open()
+        await submittedPage[link].click()
+
+        await expect(page).toHaveURL(/\/report-packaging-data$/)
+        await expect(submittedPage.pageHeading).toHaveText(
+          'Report packaging data'
+        )
+      })
+    }
+
+    test('the packaging report submitted page in Welsh', async ({ page }) => {
+      const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+      await submittedPage.open()
+      await submittedPage.welshLink.click()
+
+      await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
+      await expect(submittedPage.whatHappensNextHeading).toHaveText(
+        'Beth sy’n digwydd nesaf'
+      )
+    })
   })
 
   test('the upload page for a period that does not exist shows page not found', async ({
