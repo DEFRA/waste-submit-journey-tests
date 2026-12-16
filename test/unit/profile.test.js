@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  checkActiveScanTarget,
   runsActiveScan,
   runsApi,
   runsFrontend,
@@ -118,6 +119,64 @@ describe('the security profiles', () => {
       'compatibility'
     ]) {
       assert.equal(runsActiveScan(profile), false, profile)
+    }
+  })
+})
+
+describe('checkActiveScanTarget', () => {
+  const PERF_TEST =
+    'https://waste-submit-reg-packaging-fe.perf-test.cdp-int.defra.cloud'
+
+  it('lets each security profile attack its one site, with any path', () => {
+    assert.doesNotThrow(() =>
+      checkActiveScanTarget('security', 'https://localhost:3000')
+    )
+    assert.doesNotThrow(() =>
+      checkActiveScanTarget('security-cdp', `${PERF_TEST}/start`)
+    )
+  })
+
+  it('refuses the security profile a FRONTEND_URL anywhere else, a CDP environment or prod included', () => {
+    for (const baseURL of [
+      PERF_TEST,
+      'https://waste-submit-reg-packaging-fe.prod.cdp-int.defra.cloud',
+      'https://www.example.gov.uk',
+      'http://localhost:3000',
+      'https://localhost:30001',
+      'https://localhost.example.com:3000'
+    ]) {
+      assert.throws(
+        () => checkActiveScanTarget('security', baseURL),
+        /only against https:\/\/localhost:3000/,
+        baseURL
+      )
+    }
+  })
+
+  it('refuses security-cdp a FRONTEND_URL other than perf-test, even with ENVIRONMENT=perf-test', () => {
+    for (const baseURL of [
+      'https://waste-submit-reg-packaging-fe.prod.cdp-int.defra.cloud',
+      'https://waste-submit-reg-packaging-fe.test.cdp-int.defra.cloud',
+      'https://waste-submit-reg-packaging-fe.perf-test.cdp-int.defra.cloud.example.com',
+      'http://waste-submit-reg-packaging-fe.perf-test.cdp-int.defra.cloud',
+      'https://localhost:3000'
+    ]) {
+      assert.throws(
+        () => checkActiveScanTarget('security-cdp', baseURL),
+        /only against https:\/\/waste-submit-reg-packaging-fe\.perf-test/,
+        baseURL
+      )
+    }
+  })
+
+  it('leaves the profiles without an active scan alone', () => {
+    for (const profile of ['default', 'frontend', 'api', 'accessibility']) {
+      assert.doesNotThrow(() =>
+        checkActiveScanTarget(
+          profile,
+          'https://waste-submit-reg-packaging-fe.prod.cdp-int.defra.cloud'
+        )
+      )
     }
   })
 })

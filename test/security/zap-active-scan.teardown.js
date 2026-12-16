@@ -1,7 +1,11 @@
 import { test as teardown, expect } from '@playwright/test'
 
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
-import { scanTimeLimitMinutes, selectedProfile } from '#support/profile.js'
+import {
+  checkActiveScanTarget,
+  scanTimeLimitMinutes,
+  selectedProfile
+} from '#support/profile.js'
 import { signInThroughB2C } from '#support/sign-in.js'
 import { acceptedAlerts } from '#support/zap-accepted-alerts.js'
 import {
@@ -30,6 +34,8 @@ teardown(
   'ZAP active scan: no High or Medium risk alerts',
   async ({ page, baseURL }) => {
     const zap = new Zap(process.env.ZAP_URL)
+    // Checked again here, just before the attack, in case the config ever builds baseURL another way.
+    checkActiveScanTarget(selectedProfile(), baseURL)
     const origin = new URL(baseURL).origin
 
     // A session of its own. A journey may have ended the one the tests share (signing out, or clearing cookies to

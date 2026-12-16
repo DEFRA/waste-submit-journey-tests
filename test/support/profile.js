@@ -9,6 +9,8 @@
 //                  signed in. Only against the frontend in compose.yml, never a CDP environment
 //   security-cdp   the same, from the CDP Portal, against perf-test only
 
+import { COMPOSE_FRONTEND_URL, cdpFrontendUrl } from './frontend-url.js'
+
 export const DEFAULT_PROFILE = 'default'
 
 const PROFILES = [
@@ -57,6 +59,23 @@ export const runsApi = (profile) =>
 
 export const runsActiveScan = (profile) =>
   profile === 'security' || profile === 'security-cdp'
+
+// The only site each security profile may attack. selectedProfile checks ENVIRONMENT, but FRONTEND_URL overrides it
+// (playwright.config.js), so this checks the address the run will really use: exact origins, so a new environment or
+// a typo is refused rather than scanned.
+const ACTIVE_SCAN_TARGETS = {
+  security: COMPOSE_FRONTEND_URL,
+  'security-cdp': cdpFrontendUrl(ACTIVE_SCAN_ENVIRONMENT)
+}
+
+export function checkActiveScanTarget(profile, baseURL) {
+  const allowed = ACTIVE_SCAN_TARGETS[profile]
+  if (allowed && new URL(baseURL).origin !== allowed) {
+    throw new Error(
+      `PROFILE=${profile} runs ZAP's active scan only against ${allowed}, not ${baseURL}. Leave FRONTEND_URL unset`
+    )
+  }
+}
 
 // How long the active scan may take before the run fails (test/support/zap-active.js). On CDP every request goes through
 // the platform proxy, so it's slower; 60 minutes keeps the whole run, journeys included, inside the Portal's limit.

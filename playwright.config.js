@@ -2,12 +2,17 @@ import { defineConfig, devices } from '@playwright/test'
 
 import { apiBaseUrl, gatewayHeaders } from './test/support/api.js'
 import {
+  checkActiveScanTarget,
   runsActiveScan,
   runsApi,
   runsFrontend,
   scanTimeLimitMinutes,
   selectedProfile
 } from './test/support/profile.js'
+import {
+  COMPOSE_FRONTEND_URL,
+  cdpFrontendUrl
+} from './test/support/frontend-url.js'
 import { SIGNED_IN_STATE } from './test/support/sign-in.js'
 
 // PROFILE chooses what runs: everything, the frontend journeys only, or the API checks only (test/support/profile.js).
@@ -31,14 +36,16 @@ if (activeScan && !zapUrl) {
 // On CDP the Portal sets ENVIRONMENT (dev, test, perf-test). Locally the frontend runs in epr-local-environment
 // (submit-data profile) on port 8019; FRONTEND_URL overrides either. Scanning locally, ZAP and the frontend both run in
 // this repo's compose.yml, where the frontend is https://localhost:3000 (https-proxy; see the comments there).
-const COMPOSE_FRONTEND_URL = 'https://localhost:3000'
 const baseURL =
   process.env.FRONTEND_URL ||
   (process.env.ENVIRONMENT
-    ? `https://waste-submit-reg-packaging-fe.${process.env.ENVIRONMENT}.cdp-int.defra.cloud`
+    ? cdpFrontendUrl(process.env.ENVIRONMENT)
     : zapUrl
       ? COMPOSE_FRONTEND_URL
       : 'http://localhost:8019')
+
+// The active scan attacks whatever baseURL is, so only the one site its profile allows.
+checkActiveScanTarget(profile, baseURL)
 
 // The browser hands every URL to ZAP. ZAP in Docker takes localhost to mean its own container's network, which it
 // shares with compose.yml's https-proxy: so localhost:3000 reaches the frontend there, and any other localhost address
