@@ -28,8 +28,14 @@ class ReportPackagingDataUploadPage extends Page {
     return this.page.getByTestId('app-heading-caption')
   }
 
+  // Not by its label: with JavaScript, GOV.UK Frontend's file upload hides the input and gives its label to the button
+  // and drop area it shows instead.
   get fileInput() {
-    return this.page.getByLabel('Choose packaging data file')
+    return this.page.locator('input[type="file"]')
+  }
+
+  get chooseFileButton() {
+    return this.page.getByRole('button', { name: 'Choose CSV file' })
   }
 
   get uploadButton() {

@@ -6,9 +6,28 @@ import { CookiesPage } from '#page-objects/cookies.page.js'
 import { HomePage } from '#page-objects/home.page.js'
 import { Page } from '#page-objects/page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
+import { ReportPackagingDataCheckYourUploadPage } from '#page-objects/report-packaging-data-check-your-upload.page.js'
+import { ReportPackagingDataSubmittedPage } from '#page-objects/report-packaging-data-submitted.page.js'
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { expectNoAccessibilityViolations } from '#support/accessibility.js'
+import {
+  SUBMITTING_IS_NOT_SAFE,
+  submittingIsSafe
+} from '#support/submitting.js'
+
+// ACCEPTED FAILURE (SUB-461): GOV.UK Frontend's file upload puts a visually hidden comma among the visible words of its
+// button. axe takes the button's name not to match its visible text (rule label-content-name-mismatch, WCAG 2.5.3 Label
+// in Name), although every visible word is in the name. So that one rule isn't run on the upload page, and this checks
+// the button's name instead. Every other rule is run.
+async function expectNoAccessibilityViolationsOnUploadPage(page, uploadPage) {
+  await expect(uploadPage.chooseFileButton).toHaveAccessibleName(
+    /Choose packaging data file.*No file chosen.*Choose CSV file or drop CSV file/
+  )
+  await expectNoAccessibilityViolations(page, {
+    acceptedRules: ['label-content-name-mismatch']
+  })
+}
 
 // One test per page and state a user can reach: each checks it's on the right page, then scans it with axe against
 // WCAG 2.2 AA (the EPR Test Strategy's standard). Automated checks find only some issues; the manual checks in the
@@ -101,7 +120,7 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await uploadPage.open()
 
     await expect(uploadPage.pageHeading).toHaveText('Upload packaging data')
-    await expectNoAccessibilityViolations(page)
+    await expectNoAccessibilityViolationsOnUploadPage(page, uploadPage)
   })
 
   // The error state: the error summary, and the error message by the file input. The form is sent with no file,
@@ -114,7 +133,7 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
 
     await expect(uploadPage.errorSummary).toBeVisible({ timeout: 60_000 })
     await expect(uploadPage.fileInputError).toBeVisible()
-    await expectNoAccessibilityViolations(page)
+    await expectNoAccessibilityViolationsOnUploadPage(page, uploadPage)
   })
 
   // One upload for both pages after it, as a user goes: "checking" while the file is scanned, then "check your
@@ -148,6 +167,37 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
       })
       await expectNoAccessibilityViolations(page)
     })
+  })
+
+  test('check your upload page, with an error', async ({ page }) => {
+    test.setTimeout(120_000)
+    const checkPage = new ReportPackagingDataCheckYourUploadPage(page)
+
+    await checkPage.open()
+    await checkPage.submitButton.click()
+
+    await expect(checkPage.errorSummaryLink).toBeVisible()
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('packaging report submitted page, in English and Welsh', async ({
+    page,
+    baseURL
+  }) => {
+    // eslint-disable-next-line playwright/no-skipped-test -- submitting can't be undone with the real API
+    test.skip(!submittingIsSafe(baseURL), SUBMITTING_IS_NOT_SAFE)
+    test.setTimeout(120_000)
+    const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+    await submittedPage.open()
+    await expect(submittedPage.pageHeading).toHaveText(
+      'Packaging report submitted'
+    )
+    await expectNoAccessibilityViolations(page)
+
+    await submittedPage.welshLink.click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
+    await expectNoAccessibilityViolations(page)
   })
 
   test('page not found', async ({ page }) => {
