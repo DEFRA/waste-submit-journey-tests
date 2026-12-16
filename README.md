@@ -481,17 +481,29 @@ What differs from the `security` profile:
   for the scan's own session. The scan never requests `/signin-oidc`, so no attack traffic goes to B2C.
 - **The scan may take 60 minutes,** as every request goes through the platform proxy.
 - **The API, the CDP uploader and B2C are real, but they aren't what it tests:** their own tickets and teams test
-  them. The scan's requests to the frontend make it call perf-test's API with attack values, and the scan's session
-  uploads one file through the real uploader. Neither is attacked directly.
+  them, and the scan never attacks them directly. But the frontend calls them for the scan's requests, with the
+  attack values in them, so they see far more than one user's traffic. Above all, every showing of the upload page with
+  a valid period starts an upload: the frontend asks the API to start one and the uploader to `/initiate` one. A scan
+  in compose.yml sends that page 650 to 1,000 requests, most of them with the period intact (the attack is on another
+  parameter), so one run can start hundreds of uploads in perf-test's API and the real CDP uploader. None of them sends
+  a file, but each is a record in both.
+- **"Check your upload" isn't scanned.** Its form submits the period's data, which can't be undone and stops any more
+  uploads for that period. The submit needs the confirmation ticked, and on perf-test the journeys only post the form
+  without it, so the scan has no request that submits to replay; leaving the page out makes sure of it
+  (`test/support/zap-active.js`). The scan in compose.yml attacks it, submit included, against the stub API.
 
 Before you run it:
 
 1. **Agree a time with whoever uses perf-test.** Performance test runs there would see the scan's load, and the scan
-   would see theirs. Tell the waste-submit-reg-packaging-api team: its logs and alerts will show the attack values the
-   frontend passes on.
-2. **Check the frontend has no page that writes data the scan could repeat** (a submission, a declaration). Today the
-   only form it posts to itself is the cookie settings. When a page that writes data arrives, decide whether the scan
-   may attack it on perf-test before running this profile, and exclude it in `test/support/zap-active.js` if not.
+   would see theirs.
+2. **Tell the teams whose services it reaches, first:** the CDP platform team (their penetration testing FAQ asks to
+   be told before any security testing on the platform), who also run the CDP uploader; and the
+   waste-submit-reg-packaging-api team. Say when it runs and that it will start hundreds of uploads: their logs and
+   alerts will show the attack values the frontend passes on, and the uploads it leaves.
+3. **Check what else on the frontend writes data the scan could repeat.** Today that's the cookie settings (the
+   user's own cookie), starting an upload (above) and the submit on "Check your upload", which is excluded. When a new
+   page that writes data arrives, decide whether the scan may attack it on perf-test before running this profile, and
+   add it to `PERF_TEST_EXCLUDED_PATHS` in `test/support/zap-active.js` if not.
 
 Alerts are judged as in the other runs, with the same accepted-alerts file. The ZAP report and `zap-alerts.json` are
 attached to the run's Allure report.

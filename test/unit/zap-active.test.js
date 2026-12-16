@@ -461,3 +461,64 @@ describe('assessActiveScan: refused requests', () => {
     )
   })
 })
+
+describe('the exclusions on perf-test (security-cdp)', () => {
+  const CHECK_YOUR_UPLOAD = '/report-packaging-data/check-your-answers'
+
+  it('leave out "Check your upload", whose form submits the data for good', () => {
+    for (const path of [
+      CHECK_YOUR_UPLOAD,
+      `${CHECK_YOUR_UPLOAD}?submission=0f8fad5b-d9cb-469f-a165-70867728950e`,
+      `${CHECK_YOUR_UPLOAD}/`
+    ]) {
+      assert.equal(
+        isExcludedFromScan(`${ORIGIN}${path}`, ORIGIN, 'security-cdp'),
+        true,
+        path
+      )
+    }
+  })
+
+  it('keep the other exclusions, and the pages whose names start the same way', () => {
+    assert.equal(
+      isExcludedFromScan(`${ORIGIN}/sign-out`, ORIGIN, 'security-cdp'),
+      true
+    )
+    assert.equal(
+      isExcludedFromScan(
+        `${ORIGIN}${CHECK_YOUR_UPLOAD}-again`,
+        ORIGIN,
+        'security-cdp'
+      ),
+      false
+    )
+  })
+
+  it('leave "Check your upload" in the scan of compose.yml, whose API is a stub', () => {
+    assert.equal(
+      isExcludedFromScan(`${ORIGIN}${CHECK_YOUR_UPLOAD}`, ORIGIN, 'security'),
+      false
+    )
+    assert.equal(
+      scanExclusions(ORIGIN, 'security-cdp').length,
+      scanExclusions(ORIGIN, 'security').length + 1
+    )
+  })
+
+  it("don't count the page as one the scan had to attack, or as an excluded request it sent", () => {
+    const result = assess({
+      profile: 'security-cdp',
+      journeyUrls: [
+        `${ORIGIN}/report-packaging-data/start?period=2026-H1`,
+        `${ORIGIN}${CHECK_YOUR_UPLOAD}?submission=x`
+      ],
+      scanRequests: [request('/report-packaging-data/start')]
+    })
+
+    assert.deepEqual(result.pagesNotAttacked, [])
+    assert.deepEqual(
+      result.pagesAttacked.map(({ path }) => path),
+      ['/report-packaging-data/start']
+    )
+  })
+})

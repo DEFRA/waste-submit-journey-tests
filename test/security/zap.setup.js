@@ -8,8 +8,9 @@ import { Zap } from '#support/zap.js'
 // on a proxy error), starts a clean ZAP session for this run and tells ZAP the frontend's anti-CSRF field. In the
 // security profile, keeps the pages the active scan must never request out of ZAP's history (test/support/zap-active.js).
 // What ZAP leaves out of its history: in the security profile, the pages the active scan must never request.
-const historyExclusions = runsActiveScan(selectedProfile())
-  ? scanExclusions
+const profile = selectedProfile()
+const historyExclusions = runsActiveScan(profile)
+  ? (origin) => scanExclusions(origin, profile)
   : () => []
 
 setup('ZAP is running, with a new session', async ({ baseURL }) => {

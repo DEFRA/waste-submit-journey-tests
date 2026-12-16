@@ -1,7 +1,8 @@
 // The checks on ZAP's active scan (test/security/zap-active-scan.teardown.js). Unlike the passive scan, the active scan
 // sends requests of its own: it replays the requests the journeys made with attack values in their parameters, to show
-// whether a page can be exploited (cross-site scripting, injection, open redirects, path traversal). It runs only in
-// the security profile, against the frontend in compose.yml, never against a CDP environment.
+// whether a page can be exploited (cross-site scripting, injection, open redirects, path traversal). It runs in the
+// security profile, against the frontend in compose.yml, and in security-cdp, against perf-test only
+// (test/support/profile.js).
 
 // The frontend's sign-in path: require-auth.js sends a request without a signed-in session there.
 const SIGN_IN_PATH = '/signin-oidc'
@@ -26,6 +27,19 @@ const EXCLUDED_PATHS = [
   'upload-and-scan(?:\\/.*)?'
 ]
 
+// Left out on perf-test as well (security-cdp), where the API is real. "Check your upload" submits the period's data:
+// that can't be undone, and nothing more can be uploaded for the period after it. The submit needs the confirmation
+// ticked, and on perf-test the journeys only post the form without it, so ZAP has no request that submits to replay;
+// this makes sure of it. The scan in compose.yml, whose API is a stub, still attacks the page, submit included.
+const PERF_TEST_EXCLUDED_PATHS = [
+  'report-packaging-data\\/check-your-answers(?:[\\/?].*)?'
+]
+
+const excludedPaths = (profile) =>
+  profile === 'security-cdp'
+    ? [...EXCLUDED_PATHS, ...PERF_TEST_EXCLUDED_PATHS]
+    : EXCLUDED_PATHS
+
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
 
 // Every URL on the frontend's origin, as a regular expression for ZAP: what the active scan may attack.
@@ -34,12 +48,16 @@ function originRegex(origin) {
 }
 
 // As regular expressions for ZAP, matched against the whole URL. Written so Java (ZAP) and JavaScript read them alike.
-function scanExclusions(origin) {
-  return EXCLUDED_PATHS.map((path) => `^${escapeRegex(origin)}\\/${path}$`)
+function scanExclusions(origin, profile) {
+  return excludedPaths(profile).map(
+    (path) => `^${escapeRegex(origin)}\\/${path}$`
+  )
 }
 
-function isExcludedFromScan(url, origin) {
-  return scanExclusions(origin).some((pattern) => new RegExp(pattern).test(url))
+function isExcludedFromScan(url, origin, profile) {
+  return scanExclusions(origin, profile).some((pattern) =>
+    new RegExp(pattern).test(url)
+  )
 }
 
 // The frontend's anti-CSRF token (@hapi/crumb): 43 random base64url characters, sent as the crumb field of a POST.
@@ -135,6 +153,7 @@ const isReportPage = (path) =>
 //   other path the scan attacked that had any refused, such as the cookie banner's POST /cookies
 function assessActiveScan({
   origin,
+  profile,
   journeyUrls,
   scanRequests,
   completed,
@@ -145,7 +164,7 @@ function assessActiveScan({
     ...new Set(
       journeyUrls
         .filter(onOrigin(origin))
-        .filter((url) => !isExcludedFromScan(url, origin))
+        .filter((url) => !isExcludedFromScan(url, origin, profile))
         .map(pathOf)
         .filter(isReportPage)
     )
@@ -177,7 +196,7 @@ function assessActiveScan({
       ...new Set(
         ours
           .map(({ url }) => url)
-          .filter((url) => isExcludedFromScan(url, origin))
+          .filter((url) => isExcludedFromScan(url, origin, profile))
       )
     ].sort(),
     signInRedirects: {
