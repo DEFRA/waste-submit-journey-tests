@@ -4,6 +4,12 @@
 // security profile, against the frontend in compose.yml, and in security-cdp, against perf-test only
 // (test/support/profile.js).
 
+// The ZAP replacer rule that gives the active scan's requests the signed-in session. The teardown removes it when the
+// scan ends, but ZAP keeps replacer rules across sessions and restarts: if ZAP stopped before the teardown could remove
+// it, every request through ZAP would still carry that session, and the next run's sign-in would never reach B2C. The
+// setup removes any left over.
+export const COOKIE_RULE = 'Active scan: the signed-in session'
+
 // The frontend's sign-in path: require-auth.js sends a request without a signed-in session there.
 const SIGN_IN_PATH = '/signin-oidc'
 

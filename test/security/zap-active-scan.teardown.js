@@ -2,6 +2,7 @@ import { test as teardown, expect } from '@playwright/test'
 
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import {
+  activeScanThreads,
   checkActiveScanTarget,
   scanTimeLimitMinutes,
   selectedProfile
@@ -10,6 +11,7 @@ import { signInThroughB2C } from '#support/sign-in.js'
 import { acceptedAlerts } from '#support/zap-accepted-alerts.js'
 import {
   assessActiveScan,
+  COOKIE_RULE,
   describeActiveScanProblems,
   originRegex,
   scanExclusions,
@@ -20,7 +22,6 @@ import { Zap, assessAlerts, describeFinding } from '#support/zap.js'
 import { saveZapReport } from './zap-report.js'
 
 const CONTEXT = 'waste-submit-reg-packaging-fe'
-const COOKIE_RULE = 'Active scan: the signed-in session'
 // 30 minutes in compose.yml (security), 60 on perf-test (security-cdp).
 const profile = selectedProfile()
 const timeLimitMinutes = scanTimeLimitMinutes(profile)
