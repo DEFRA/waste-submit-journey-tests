@@ -319,7 +319,8 @@ test.describe('the pages a user can reach', () => {
   })
 
   // SUB-450: the CDP uploader sends the browser back to the address the frontend gave it, which keeps lang=cy, so the
-  // waiting page and check your upload are in Welsh too. Their Welsh is awaited, so the text has "(welsh)" on the end.
+  // waiting page and check your upload are in Welsh too. Their text isn't checked: it is a placeholder until the
+  // translators' Welsh arrives.
   test('uploading in Welsh stays in Welsh through to check your upload', async ({
     page
   }) => {
@@ -333,7 +334,6 @@ test.describe('the pages a user can reach', () => {
       { timeout: 60_000 }
     )
     await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
-    await expect(uploadPage.pageHeading).toHaveText('Check your upload (welsh)')
   })
 
   // SUB-432: the session ends while the upload page is open. The uploader still takes the file and sends the browser

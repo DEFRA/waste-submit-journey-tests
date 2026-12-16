@@ -4,8 +4,8 @@ import { Page } from '#page-objects/page.js'
 // (SUB-437). It can be shown in Welsh.
 class ReportPackagingDataStartPage extends Page {
   // The language is in the address (SUB-450): ?lang=cy for Welsh, and the frontend's links keep it. English links
-  // carry no lang. Opening with lang=en anyway marks a page as one the test opened, not one the frontend sent the
-  // browser to (see the session-ended upload test).
+  // carry no lang (unless the browser's language is Welsh). Opening with lang=en anyway marks a page as one the test
+  // opened, not one the frontend sent the browser to (see the session-ended upload test).
   open({ period = '2026-H1', lang = 'en' } = {}) {
     return super.open(
       `/report-packaging-data/start?${new URLSearchParams({ period, lang })}`
