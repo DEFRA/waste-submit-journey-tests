@@ -159,14 +159,14 @@ Any other value fails the run, so a typo can't quietly run everything.
 
 Who sets it:
 
-| Run                                                     | Profile        | Set by                                                                                 |
-| ------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------- |
-| Pull request on `waste-submit-reg-packaging-fe`         | `frontend`     | The `profile` input of the `run-journey-tests` action                                  |
-| After a deployment of `waste-submit-reg-packaging-fe`   | `frontend`     | The Profile field of the test run in the CDP Portal                                    |
-| After a deployment of `waste-submit-reg-packaging-api`  | `api`          | The Profile field of the test run in the CDP Portal                                    |
-| Nightly on `main`, and by hand on any branch, on GitHub | `security`     | `.github/workflows/security-scan.yml` here, or the frontend's own one for its branches |
-| By hand, from the Portal, against perf-test only        | `security-cdp` | The Portal's Profile field ([Active scan of perf-test](#active-scan-of-perf-test))     |
-| By hand, from the Portal or your machine                | any            | The Portal's Profile field, or `PROFILE=api npm test`                                  |
+| Run                                                            | Profile        | Set by                                                                                 |
+| -------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------- |
+| Pull request on `waste-submit-reg-packaging-fe`                | `frontend`     | The `profile` input of the `run-journey-tests` action                                  |
+| After a deployment of `waste-submit-reg-packaging-fe`          | `frontend`     | The Profile field of the test run in the CDP Portal                                    |
+| After a deployment of `waste-submit-reg-packaging-api`         | `api`          | The Profile field of the test run in the CDP Portal                                    |
+| Weekday nights on `main`, and by hand on any branch, on GitHub | `security`     | `.github/workflows/security-scan.yml` here, or the frontend's own one for its branches |
+| By hand, from the Portal, against perf-test only               | `security-cdp` | The Portal's Profile field ([Active scan of perf-test](#active-scan-of-perf-test))     |
+| By hand, from the Portal or your machine                       | any            | The Portal's Profile field, or `PROFILE=api npm test`                                  |
 
 `npm run test:frontend` and `npm run test:api` set it for you. `playwright.config.js` reads it
 (`test/support/profile.js`) to choose the Playwright projects; `entrypoint.sh` reads it to decide whether to start ZAP.
@@ -422,12 +422,12 @@ The only CDP environment it may attack is perf-test, by hand, with its own profi
 ([Active scan of perf-test](#active-scan-of-perf-test)). The `security` profile refuses to run when `ENVIRONMENT` is
 set, and the `run-journey-tests` action refuses it without `b2c: stub`.
 
-| Where                                | How                                                                                                                                                   |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every night at 02:00 UTC, on `main`  | `.github/workflows/security-scan.yml` (ZAP Active Scan of the Frontend), against the frontend's latest image                                          |
-| By hand, on a branch of this repo    | Run that workflow on the branch from the Actions tab: it uses the branch's tests and action. Its input takes a frontend image tag (default latest)    |
-| By hand, on a branch of the frontend | The frontend's own ZAP Active Scan workflow builds the branch's image and runs this profile, with this repo's branch of the same name if there is one |
-| Your machine                         | `npm run test:security:active` ([below](#running-the-active-scan-locally))                                                                            |
+| Where                                  | How                                                                                                                                                   |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Weekday nights at 02:00 UTC, on `main` | `.github/workflows/security-scan.yml` (ZAP Active Scan of the Frontend), against the frontend's latest image                                          |
+| By hand, on a branch of this repo      | Run that workflow on the branch from the Actions tab: it uses the branch's tests and action. Its input takes a frontend image tag (default latest)    |
+| By hand, on a branch of the frontend   | The frontend's own ZAP Active Scan workflow builds the branch's image and runs this profile, with this repo's branch of the same name if there is one |
+| Your machine                           | `npm run test:security:active` ([below](#running-the-active-scan-locally))                                                                            |
 
 Pull requests and the CDP Portal's runs after a deployment don't run it: they stay on the passive scan.
 

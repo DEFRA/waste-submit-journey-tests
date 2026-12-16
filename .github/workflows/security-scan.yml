@@ -6,14 +6,14 @@ name: ZAP Active Scan of the Frontend
 # needed. Fails on any High or Medium alert not in test/support/zap-accepted-alerts.js, and when the scan lost its
 # session, missed a page or ran past 30 minutes.
 #
-# Nightly on main, and by hand on any branch: the run uses the action and the tests of the commit it was started on.
+# Weekday nights on main, and by hand on any branch: the run uses the action and the tests of the commit it was started on.
 # A frontend branch is scanned from waste-submit-reg-packaging-fe's own security scan workflow, which builds its image.
 # Pull requests and the CDP Portal's runs stay on the passive scan only (journey-tests.yml, entrypoint.sh).
 
 on:
   schedule:
-    # 02:00 UTC, every night.
-    - cron: '0 2 * * *'
+    # 02:00 UTC, Monday to Friday.
+    - cron: '0 2 * * 1-5'
   workflow_dispatch:
     inputs:
       waste-submit-reg-packaging-fe:
