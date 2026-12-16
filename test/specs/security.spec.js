@@ -39,6 +39,8 @@ const PAGES = [
 const SIGNED_IN_PAGES = [
   '/',
   '/about',
+  '/report-packaging-data/submit-packaging-data',
+  '/report-packaging-data/upload-success',
   '/report-packaging-data',
   '/report-packaging-data/start?period=2026-H1',
   '/report-packaging-data/packaging-report-upload?period=2026-H1',

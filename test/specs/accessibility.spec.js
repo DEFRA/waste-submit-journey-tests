@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test'
 
 import { CookieBanner } from '#components/cookie-banner.js'
+import { ReportPackagingDataSubmitPage } from '#page-objects/report-packaging-data-submit.page.js'
+import { ReportPackagingDataSubmittedPage } from '#page-objects/report-packaging-data-submitted.page.js'
 import { AboutPage } from '#page-objects/about.page.js'
 import { CookiesPage } from '#page-objects/cookies.page.js'
 import { HomePage } from '#page-objects/home.page.js'
@@ -157,6 +159,36 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
 
     await expect(notFoundPage.pageHeading).toContainText('404')
     await expect(page.getByText('Page not found')).toBeVisible()
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('submit packaging data (placeholder)', async ({ page }) => {
+    const submitPage = new ReportPackagingDataSubmitPage(page)
+
+    await submitPage.open()
+
+    await expect(submitPage.pageHeading).toHaveText('Submit packaging data')
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('packaging report submitted page', async ({ page }) => {
+    const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+    await submittedPage.open()
+
+    await expect(submittedPage.pageHeading).toHaveText(
+      'Packaging report submitted'
+    )
+    await expectNoAccessibilityViolations(page)
+  })
+
+  test('packaging report submitted page in Welsh', async ({ page }) => {
+    const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+    await submittedPage.open()
+    await submittedPage.welshLink.click()
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
     await expectNoAccessibilityViolations(page)
   })
 })
