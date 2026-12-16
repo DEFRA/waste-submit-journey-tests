@@ -477,6 +477,40 @@ test.describe('the pages a user can reach', () => {
       })
     }
 
+    // SUB-450: Welsh chosen before uploading stays on through submitting, to the submitted page and its links. The
+    // upload test above stops at check your upload so that it can run against the real API too.
+    test('uploading and submitting in Welsh stays in Welsh through to the submitted page', async ({
+      page
+    }) => {
+      const uploadPage = new ReportPackagingDataUploadPage(page)
+      const checkPage = new ReportPackagingDataCheckYourUploadPage(page)
+      const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+      await uploadPage.open({ lang: 'cy' })
+      await uploadPage.upload()
+      await expect(page).toHaveURL(
+        /\/report-packaging-data\/check-your-answers\?submission=[0-9a-f-]{36}&lang=cy$/,
+        { timeout: 60_000 }
+      )
+      await checkPage.submit()
+
+      await expect(page).toHaveURL(
+        /\/report-packaging-data\/upload-success\?submission=[0-9a-f-]{36}&lang=cy$/
+      )
+      await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
+      await expect(submittedPage.whatHappensNextHeading).toHaveText(
+        'Beth sy’n digwydd nesaf'
+      )
+      await expect(submittedPage.viewStatusLink).toHaveAttribute(
+        'href',
+        /\/report-packaging-data\?lang=cy$/
+      )
+      await expect(submittedPage.returnLink).toHaveAttribute(
+        'href',
+        /\/report-packaging-data\?lang=cy$/
+      )
+    })
+
     test('the packaging report submitted page in Welsh', async ({ page }) => {
       const submittedPage = new ReportPackagingDataSubmittedPage(page)
 
