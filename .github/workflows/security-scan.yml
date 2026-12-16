@@ -1,0 +1,47 @@
+name: ZAP Active Scan of the Frontend
+
+# OWASP ZAP's active scan of waste-submit-reg-packaging-fe (the README, Active scan): the frontend journeys through
+# ZAP, then the active scan, signed in, of the pages they reached. In Docker Compose on the runner, with the B2C stub
+# and waste-submit-stubs, so no attack traffic reaches a CDP environment or the B2C test tenant, and no secrets are
+# needed. Fails on any High or Medium alert not in test/support/zap-accepted-alerts.js, and when the scan lost its
+# session, missed a page or ran past 30 minutes.
+#
+# Nightly on main, and by hand on any branch: the run uses the action and the tests of the commit it was started on.
+# A frontend branch is scanned from waste-submit-reg-packaging-fe's own security scan workflow, which builds its image.
+# Pull requests and the CDP Portal's runs stay on the passive scan only (journey-tests.yml, entrypoint.sh).
+
+on:
+  schedule:
+    # 02:00 UTC, every night.
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      waste-submit-reg-packaging-fe:
+        description: Image tag of waste-submit-reg-packaging-fe to scan, such as a released version (default latest, main's)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# One scan at a time per branch: a second would only repeat the first.
+concurrency:
+  group: security-scan-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  active-scan:
+    name: ZAP Active Scan (stub)
+    runs-on: ubuntu-latest
+    # The journeys, the scan's 30 minutes and the reports, with room to spare.
+    timeout-minutes: 90
+    steps:
+      # This commit's action and tests, so a run started on a branch tests that branch.
+      - uses: actions/checkout@v7
+      - name: Run the journey tests and the active scan
+        uses: ./run-journey-tests
+        with:
+          journey-tests-ref: ${{ github.sha }}
+          waste-submit-reg-packaging-fe: ${{ inputs.waste-submit-reg-packaging-fe }}
+          profile: security
+          b2c: stub
