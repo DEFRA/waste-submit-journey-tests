@@ -3,8 +3,9 @@ import { Page } from '#page-objects/page.js'
 // The journey's start page, with what to read before reporting packaging data for one data collection period
 // (SUB-437). It can be shown in Welsh.
 class ReportPackagingDataStartPage extends Page {
-  // The frontend remembers a language chosen with ?lang for the rest of the session, which the tests share through
-  // the signed-in state, so each test asks for the language it expects.
+  // The language is in the address (SUB-450): ?lang=cy for Welsh, and the frontend's links keep it. English links
+  // carry no lang. Opening with lang=en anyway marks a page as one the test opened, not one the frontend sent the
+  // browser to (see the session-ended upload test).
   open({ period = '2026-H1', lang = 'en' } = {}) {
     return super.open(
       `/report-packaging-data/start?${new URLSearchParams({ period, lang })}`

@@ -17,7 +17,8 @@ const PACKAGING_DATA_FILE = {
 // form posts the file to the CDP uploader, which sends the browser on to the "checking" page while it scans the
 // file; that page reloads itself until the file has been checked, then goes on to "check your upload".
 class ReportPackagingDataUploadPage extends Page {
-  // Asks for English, as the start page's object does: a language chosen with ?lang is remembered for the session.
+  // Opens with lang=en, as the start page's object does, so its address differs from the one the frontend sends the
+  // browser to.
   open({ period = '2026-H1', lang = 'en' } = {}) {
     return super.open(
       `/report-packaging-data/packaging-report-upload?${new URLSearchParams({ period, lang })}`

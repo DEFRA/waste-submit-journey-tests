@@ -221,8 +221,7 @@ test.describe('the pages a user can reach', () => {
     await expect(page).toHaveURL(
       /\/report-packaging-data\/start\?period=2026-H1$/
     )
-    // The start page keeps the language chosen earlier in the session, so this holds in English and Welsh.
-    await expect(startPage.caption).toContainText('January to June 2026 (H1)')
+    await expect(startPage.caption).toHaveText('January to June 2026 (H1)')
   })
 
   test('the start page links to the guidance in new tabs', async ({ page }) => {
@@ -247,6 +246,43 @@ test.describe('the pages a user can reach', () => {
     await expect(startPage.pageHeading).toHaveText(
       'Rhoi gwybod am ddata pecynwaith'
     )
+  })
+
+  // SUB-450: as in the regulators' and obligations services, the language is carried in the address, so each page the
+  // journey goes to stays in Welsh, and English links carry no lang.
+  test('Welsh stays on through the journey, and English switches back', async ({
+    page
+  }) => {
+    const startPage = new ReportPackagingDataStartPage(page)
+    const languages = page.getByRole('navigation', {
+      name: /^(Language|Iaith)$/
+    })
+
+    await startPage.open()
+    await languages.getByRole('link', { name: 'Cymraeg' }).click()
+
+    await expect(languages.getByRole('link', { name: 'Cymraeg' })).toHaveCount(
+      0
+    )
+    await startPage.startNowButton('Dechrau nawr').click()
+
+    await expect(page).toHaveURL(
+      /\/report-packaging-data\/packaging-report-upload\?period=2026-H1&lang=cy$/
+    )
+    await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
+    await expect(
+      page.getByRole('link', { name: 'Yn ôl', exact: true })
+    ).toHaveAttribute(
+      'href',
+      /\/report-packaging-data\/start\?period=2026-H1&lang=cy$/
+    )
+
+    await languages.getByRole('link', { name: 'English' }).click()
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(
+      page.getByRole('link', { name: 'Back', exact: true })
+    ).toHaveAttribute('href', /\/report-packaging-data\/start\?period=2026-H1$/)
   })
 
   test('Start now goes to the upload page for the period', async ({ page }) => {
@@ -280,6 +316,24 @@ test.describe('the pages a user can reach', () => {
     )
     await expect(page).toHaveURL(CHECK_YOUR_UPLOAD_URL, { timeout: 60_000 })
     await expect(uploadPage.pageHeading).toHaveText('Check your upload')
+  })
+
+  // SUB-450: the CDP uploader sends the browser back to the address the frontend gave it, which keeps lang=cy, so the
+  // waiting page and check your upload are in Welsh too. Their Welsh is awaited, so the text has "(welsh)" on the end.
+  test('uploading in Welsh stays in Welsh through to check your upload', async ({
+    page
+  }) => {
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+
+    await uploadPage.open({ lang: 'cy' })
+    await uploadPage.upload()
+
+    await expect(page).toHaveURL(
+      /\/report-packaging-data\/check-your-answers\?submission=[0-9a-f-]{36}&lang=cy$/,
+      { timeout: 60_000 }
+    )
+    await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
+    await expect(uploadPage.pageHeading).toHaveText('Check your upload (welsh)')
   })
 
   // SUB-432: the session ends while the upload page is open. The uploader still takes the file and sends the browser
