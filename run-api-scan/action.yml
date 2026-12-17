@@ -71,6 +71,9 @@ runs:
       working-directory: ${{ github.action_path }}/..
       env:
         API_NETWORK: ${{ inputs.api-network }}
+        # Its own project, whatever the caller's COMPOSE_PROJECT_NAME, which would otherwise put ZAP in the API's.
+        COMPOSE_PROJECT_NAME: waste-submit-api-scan
+        COMPOSE_FILE: compose.api-scan.yml
       run: |
         mkdir -p zap-api-work
         docker compose -f compose.api-scan.yml up --wait --wait-timeout 180 -d --quiet-pull
@@ -94,6 +97,9 @@ runs:
       working-directory: ${{ github.action_path }}/..
       env:
         API_NETWORK: ${{ inputs.api-network }}
+        # Its own project, whatever the caller's COMPOSE_PROJECT_NAME, which would otherwise put ZAP in the API's.
+        COMPOSE_PROJECT_NAME: waste-submit-api-scan
+        COMPOSE_FILE: compose.api-scan.yml
       run: |
         mkdir -p zap-report
         docker compose -f compose.api-scan.yml logs --no-color > zap-report/zap.log 2>&1 || true
@@ -111,4 +117,7 @@ runs:
       working-directory: ${{ github.action_path }}/..
       env:
         API_NETWORK: ${{ inputs.api-network }}
+        # Its own project, whatever the caller's COMPOSE_PROJECT_NAME, which would otherwise put ZAP in the API's.
+        COMPOSE_PROJECT_NAME: waste-submit-api-scan
+        COMPOSE_FILE: compose.api-scan.yml
       run: docker compose -f compose.api-scan.yml down || true
