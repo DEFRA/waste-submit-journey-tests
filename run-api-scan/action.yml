@@ -53,22 +53,29 @@ runs:
           *) echo "::error::Unknown profile '$PROFILE'. Use api-security-passive (passive only) or api-security (passive and active)."; exit 1 ;;
         esac
 
+    # This repository's root in the action's own copy, as an absolute path: setup-node and upload-artifact refuse a path
+    # with '..' in it, such as github.action_path/..
+    - name: Find the journey tests
+      id: repo
+      shell: bash
+      run: echo "root=$(cd "$GITHUB_ACTION_PATH/.." && pwd)" >> "$GITHUB_OUTPUT"
+
     - uses: actions/setup-node@v7
       with:
-        node-version-file: ${{ github.action_path }}/../.nvmrc
+        node-version-file: ${{ steps.repo.outputs.root }}/.nvmrc
         cache: npm
-        cache-dependency-path: ${{ github.action_path }}/../package-lock.json
+        cache-dependency-path: ${{ steps.repo.outputs.root }}/package-lock.json
 
     # No browser: the API scan doesn't use one.
     - name: Set up the tests
       shell: bash
-      working-directory: ${{ github.action_path }}/..
+      working-directory: ${{ steps.repo.outputs.root }}
       run: npm ci
 
     # Its own compose project, joined to the caller's network. zap-api-work first, so it isn't made by Docker as root.
     - name: Start OWASP ZAP on the API's network
       shell: bash
-      working-directory: ${{ github.action_path }}/..
+      working-directory: ${{ steps.repo.outputs.root }}
       env:
         API_NETWORK: ${{ inputs.api-network }}
         # Its own project, whatever the caller's COMPOSE_PROJECT_NAME, which would otherwise put ZAP in the API's.
@@ -80,7 +87,7 @@ runs:
 
     - name: Run the scan
       shell: bash
-      working-directory: ${{ github.action_path }}/..
+      working-directory: ${{ steps.repo.outputs.root }}
       env:
         PROFILE: ${{ inputs.profile }}
         ZAP_URL: http://localhost:8080
@@ -94,7 +101,7 @@ runs:
     - name: Save ZAP's log
       if: always()
       shell: bash
-      working-directory: ${{ github.action_path }}/..
+      working-directory: ${{ steps.repo.outputs.root }}
       env:
         API_NETWORK: ${{ inputs.api-network }}
         # Its own project, whatever the caller's COMPOSE_PROJECT_NAME, which would otherwise put ZAP in the API's.
@@ -109,12 +116,12 @@ runs:
       uses: actions/upload-artifact@v7
       with:
         name: zap-api-report-${{ inputs.profile }}
-        path: ${{ github.action_path }}/../zap-report/
+        path: ${{ steps.repo.outputs.root }}/zap-report/
 
     - name: Stop ZAP
       if: always()
       shell: bash
-      working-directory: ${{ github.action_path }}/..
+      working-directory: ${{ steps.repo.outputs.root }}
       env:
         API_NETWORK: ${{ inputs.api-network }}
         # Its own project, whatever the caller's COMPOSE_PROJECT_NAME, which would otherwise put ZAP in the API's.
