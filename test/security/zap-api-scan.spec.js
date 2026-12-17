@@ -40,6 +40,8 @@ const activeScan = runsApiActiveScan(profile)
 const target = process.env.ZAP_API_TARGET
 const zapWorkDir = process.env.ZAP_WORK_DIR ?? 'zap-api-work'
 const S3_URL = process.env.S3_URL ?? 'http://localhost:4566'
+// The emulator's region, FLOCI_DEFAULT_REGION in the API's compose.yml.
+const S3_REGION = process.env.S3_REGION ?? 'eu-west-2'
 
 // ZAP's packaged API scan: its active scan rules, and its two HTTP sender scripts, which raise an alert on a 5xx
 // response and on a content type an API shouldn't answer with. All in ZAP's image.
@@ -143,6 +145,7 @@ async function scanTheApi(zap, { apiUrl, authorization }) {
     outcome.values = await setUpScanData({
       apiUrl,
       s3Url: S3_URL,
+      s3Region: S3_REGION,
       authorization
     })
     const file = await writeScanDocument(

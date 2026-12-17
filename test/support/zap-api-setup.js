@@ -151,9 +151,19 @@ async function call(
   return response
 }
 
+// The body of S3's CreateBucket. Outside us-east-1, S3 (and the emulator, as AWS does) refuses a bucket that doesn't
+// name its region.
+function bucketConfiguration(region) {
+  if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(region)) {
+    throw new Error(`${region} is not an AWS region`)
+  }
+  return `<CreateBucketConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><LocationConstraint>${region}</LocationConstraint></CreateBucketConfiguration>`
+}
+
 // Makes the data and gives the values for prepareScanDocument. apiUrl and s3Url are as the runner reaches them (the
-// ports compose.yml publishes), not as ZAP does on the compose network.
-async function setUpScanData({ apiUrl, s3Url, authorization }) {
+// ports compose.yml publishes), not as ZAP does on the compose network. s3Region is the emulator's (FLOCI_DEFAULT_REGION
+// in the API's compose.yml).
+async function setUpScanData({ apiUrl, s3Url, s3Region, authorization }) {
   const api = (path) => new URL(path.replace(/^\//, ''), apiUrl)
   const producer = {
     Authorization: authorization,
@@ -225,7 +235,12 @@ async function setUpScanData({ apiUrl, s3Url, authorization }) {
   const file = { ...FILE, s3Key: `zap-scan/${upload.fileId}.csv` }
   const bucket = new URL(`${file.s3Bucket}`, `${s3Url.replace(/\/+$/, '')}/`)
   // 409: the bucket is there from an earlier run against the same stack.
-  await call('create the S3 bucket', bucket, { method: 'PUT', alsoOk: [409] })
+  await call('create the S3 bucket', bucket, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/xml' },
+    body: bucketConfiguration(s3Region),
+    alsoOk: [409]
+  })
   await call(
     'put the file in S3',
     new URL(`${file.s3Bucket}/${file.s3Key}`, bucket),
@@ -260,4 +275,10 @@ async function setUpScanData({ apiUrl, s3Url, authorization }) {
   })
 }
 
-export { callbackToken, prepareScanDocument, scanValues, setUpScanData }
+export {
+  bucketConfiguration,
+  callbackToken,
+  prepareScanDocument,
+  scanValues,
+  setUpScanData
+}

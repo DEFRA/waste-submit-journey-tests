@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  bucketConfiguration,
   callbackToken,
   prepareScanDocument,
   scanValues
@@ -198,5 +199,21 @@ describe('scanValues', () => {
         metadata: { uploadReference: 'zap-scan' }
       }
     })
+  })
+})
+
+describe('bucketConfiguration', () => {
+  it('names the region, as S3 needs for a bucket outside us-east-1', () => {
+    assert.equal(
+      bucketConfiguration('eu-west-2'),
+      '<CreateBucketConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><LocationConstraint>eu-west-2</LocationConstraint></CreateBucketConfiguration>'
+    )
+  })
+
+  it('refuses a value that is not a region', () => {
+    assert.throws(
+      () => bucketConfiguration('eu-west-2</LocationConstraint>'),
+      /not an AWS region/
+    )
   })
 })
