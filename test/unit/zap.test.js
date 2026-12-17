@@ -212,3 +212,228 @@ describe('Zap.startActiveScan', () => {
     )
   })
 })
+
+// A ZAP that answers each API path from answers (a value, or a function of the params), and records the calls made.
+function scriptedZap(answers = {}) {
+  const zap = new Zap('http://zap')
+  const calls = []
+  zap.json = async (path, params) => {
+    calls.push({ path, params })
+    const answer = answers[path]
+    if (typeof answer === 'function') {
+      return answer(params)
+    }
+    return answer ?? { Result: 'OK' }
+  }
+  return { zap, calls }
+}
+
+describe('Zap.startActiveScan with a scan policy', () => {
+  it('scans with the policy named', async () => {
+    const { zap, calls } = scriptedZap({
+      '/JSON/ascan/action/scan/': { scan: '3' }
+    })
+
+    const scanId = await zap.startActiveScan({
+      url: 'http://api:8085',
+      scanPolicyName: 'API-Minimal'
+    })
+
+    assert.equal(scanId, '3')
+    assert.equal(calls[0].params.scanPolicyName, 'API-Minimal')
+    assert.equal(calls[0].params.url, 'http://api:8085')
+  })
+
+  it("leaves the policy to ZAP when none is named, as the frontend's scan does", async () => {
+    const { zap, calls } = scriptedZap({
+      '/JSON/ascan/action/scan/': { scan: '1' }
+    })
+
+    await zap.startActiveScan({ url: 'https://frontend', contextId: '1' })
+
+    assert.equal('scanPolicyName' in calls[0].params, false)
+    assert.equal(calls[0].params.contextId, '1')
+  })
+})
+
+describe('Zap.replaceRequestHeader', () => {
+  it('sends the header with that value on every request to the URLs, replacing an earlier rule of the same name', async () => {
+    const { zap, calls } = scriptedZap({
+      '/JSON/replacer/view/rules/': { rules: [{ description: 'API key' }] }
+    })
+
+    await zap.replaceRequestHeader({
+      description: 'API key',
+      urlRegex: '^http://api:8085(?:/.*)?$',
+      header: 'Authorization',
+      value: 'Basic abc'
+    })
+
+    assert.deepEqual(
+      calls.map(({ path }) => path),
+      [
+        '/JSON/replacer/view/rules/',
+        '/JSON/replacer/action/removeRule/',
+        '/JSON/replacer/action/addRule/'
+      ]
+    )
+    assert.deepEqual(calls[2].params, {
+      description: 'API key',
+      enabled: 'true',
+      matchType: 'REQ_HEADER',
+      matchRegex: 'false',
+      matchString: 'Authorization',
+      replacement: 'Basic abc',
+      initiators: '',
+      url: '^http://api:8085(?:/.*)?$'
+    })
+  })
+
+  it('still sets the Cookie header for the frontend scan', async () => {
+    const { zap, calls } = scriptedZap({
+      '/JSON/replacer/view/rules/': { rules: [] }
+    })
+
+    await zap.replaceCookieHeader({
+      description: 'session',
+      urlRegex: '.*',
+      cookieHeader: 'session=1'
+    })
+
+    const added = calls.find(
+      ({ path }) => path === '/JSON/replacer/action/addRule/'
+    )
+    assert.equal(added.params.matchString, 'Cookie')
+    assert.equal(added.params.replacement, 'session=1')
+  })
+})
+
+describe('Zap.setConnectionTimeout', () => {
+  it("sets how long ZAP waits for a response, in seconds (ZAP's default is 20)", async () => {
+    const { zap, calls } = scriptedZap()
+
+    await zap.setConnectionTimeout(120)
+
+    assert.deepEqual(calls, [
+      {
+        path: '/JSON/network/action/setConnectionTimeout/',
+        params: { timeout: '120' }
+      }
+    ])
+  })
+})
+
+describe('Zap.loadHttpSenderScripts', () => {
+  it('loads and enables each script with a JavaScript engine ZAP has', async () => {
+    const { zap, calls } = scriptedZap({
+      // As ZAP 2.17 answers.
+      '/JSON/script/view/listEngines/': {
+        listEngines: ['ECMAScript : Graal.js', 'Zest : Mozilla Zest']
+      }
+    })
+
+    await zap.loadHttpSenderScripts(['/scripts/One.js'])
+
+    assert.deepEqual(
+      calls.filter(({ path }) => path.includes('/action/')),
+      [
+        {
+          path: '/JSON/script/action/load/',
+          params: {
+            scriptName: 'One.js',
+            scriptType: 'httpsender',
+            scriptEngine: 'Graal.js',
+            fileName: '/scripts/One.js'
+          }
+        },
+        {
+          path: '/JSON/script/action/enable/',
+          params: { scriptName: 'One.js' }
+        }
+      ]
+    )
+  })
+
+  it('says so when ZAP has no JavaScript engine', async () => {
+    const { zap } = scriptedZap({
+      '/JSON/script/view/listEngines/': { listEngines: ['Zest : Mozilla Zest'] }
+    })
+
+    await assert.rejects(
+      zap.loadHttpSenderScripts(['/scripts/One.js']),
+      /JavaScript engine/
+    )
+  })
+
+  it('skips a script already loaded, so a rerun against the same ZAP works', async () => {
+    const { zap, calls } = scriptedZap({
+      '/JSON/script/view/listEngines/': {
+        listEngines: ['ECMAScript : Graal.js']
+      },
+      '/JSON/script/view/listScripts/': { listScripts: [{ name: 'One.js' }] }
+    })
+
+    await zap.loadHttpSenderScripts(['/scripts/One.js'])
+
+    assert.deepEqual(
+      calls.map(({ path }) => path).filter((path) => path.includes('/action/')),
+      ['/JSON/script/action/enable/']
+    )
+  })
+})
+
+describe('Zap.importOpenApiFile', () => {
+  it('imports the document from a file ZAP can read, sending its requests to the target, and gives its warnings', async () => {
+    const { zap, calls } = scriptedZap({
+      '/JSON/openapi/action/importFile/': { importFile: ['No example for x'] }
+    })
+
+    const warnings = await zap.importOpenApiFile({
+      file: '/zap/wrk/openapi.json',
+      target: 'http://api:8085'
+    })
+
+    assert.deepEqual(warnings, ['No example for x'])
+    assert.deepEqual(calls[0].params, {
+      file: '/zap/wrk/openapi.json',
+      target: 'http://api:8085'
+    })
+  })
+})
+
+describe('Zap.messages', () => {
+  it('reads every message under the URL a page at a time, keeping only the headers', async () => {
+    const all = [1, 2, 3, 4, 5].map((id) => ({
+      id: String(id),
+      requestHeader: `GET http://api:8085/${id} HTTP/1.1`,
+      requestBody: 'x',
+      responseHeader: 'HTTP/1.1 200 OK',
+      responseBody: '{}'
+    }))
+    const { zap, calls } = scriptedZap({
+      // ZAP's start is 1-based.
+      '/JSON/core/view/messages/': ({ start, count }) => ({
+        messages: all.slice(
+          Number(start) - 1,
+          Number(start) - 1 + Number(count)
+        )
+      })
+    })
+
+    const messages = await zap.messages('http://api:8085', { batch: 2 })
+
+    assert.deepEqual(
+      calls.map(({ params }) => params),
+      [
+        { baseurl: 'http://api:8085', start: '1', count: '2' },
+        { baseurl: 'http://api:8085', start: '3', count: '2' },
+        { baseurl: 'http://api:8085', start: '5', count: '2' }
+      ]
+    )
+    assert.equal(messages.length, 5)
+    assert.deepEqual(messages[4], {
+      requestHeader: 'GET http://api:8085/5 HTTP/1.1',
+      responseHeader: 'HTTP/1.1 200 OK'
+    })
+  })
+})
