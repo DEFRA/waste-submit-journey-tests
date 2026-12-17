@@ -288,16 +288,8 @@ test.describe('redirects stay on the site', { tag: '@security' }, () => {
     { name: 'an absolute URL', returnUrl: 'https://evil.example/' },
     { name: 'a protocol-relative URL', returnUrl: '//evil.example/' },
     { name: 'an encoded backslash', returnUrl: '/%5Cevil.example/' },
-    {
-      name: 'a backslash',
-      returnUrl: '/\\evil.example/',
-      gap: 'redirect-backslash'
-    },
-    {
-      name: 'a tab',
-      returnUrl: '/\t/evil.example/',
-      gap: 'redirect-backslash'
-    }
+    { name: 'a backslash', returnUrl: '/\\evil.example/' },
+    { name: 'a tab', returnUrl: '/\t/evil.example/' }
   ]
 
   for (const { name, returnUrl, gap } of RETURN_URLS) {
@@ -320,6 +312,72 @@ test.describe('redirects stay on the site', { tag: '@security' }, () => {
       ).toBe(false)
     })
   }
+
+  // Behind the shared packaging waste proxy the frontend lives under a path prefix, which the proxy sends in
+  // X-Forwarded-Prefix. The frontend adds it to every redirect's Location and to the sign-in redirect_uri it sends B2C
+  // (src/server/common/helpers/proxy/forwarded-prefix.js). Each value here is a way to point those at another site, if
+  // a client's own header ever reached the frontend: it must ignore them all. ZAP's active scan doesn't attack headers.
+  const FORWARDED_PREFIXES = [
+    { name: 'a protocol-relative URL', prefix: '//evil.example' },
+    { name: 'an absolute URL', prefix: 'https://evil.example' },
+    { name: 'a backslash', prefix: '/\\evil.example' },
+    { name: 'a tab', prefix: '/\t/evil.example' },
+    { name: 'a leading space', prefix: ' //evil.example' },
+    { name: 'two values', prefix: '/report,//evil.example' }
+  ]
+
+  for (const { name, prefix } of FORWARDED_PREFIXES) {
+    test(`a redirect ignores an X-Forwarded-Prefix with ${name}`, async ({
+      request,
+      baseURL
+    }) => {
+      // Signed out, a page that needs sign-in redirects to /signin-oidc, with the prefix added.
+      const response = await request.get('/about', {
+        headers: { 'X-Forwarded-Prefix': prefix },
+        maxRedirects: 0
+      })
+      const { location } = response.headers()
+
+      expect(response.status()).toBe(302)
+      expect(isOffSite(location, baseURL), `Location: ${location}`).toBe(false)
+      expect(location, 'the prefix was used').not.toContain('evil.example')
+    })
+
+    test(`the sign-in redirect_uri ignores an X-Forwarded-Prefix with ${name}`, async ({
+      request,
+      baseURL
+    }) => {
+      // /signin-oidc starts sign-in: it redirects to B2C with the address B2C is to send the user back to.
+      const response = await request.get('/signin-oidc', {
+        headers: { 'X-Forwarded-Prefix': prefix },
+        maxRedirects: 0
+      })
+      const redirectUri = new URL(response.headers().location).searchParams.get(
+        'redirect_uri'
+      )
+
+      expect(response.status()).toBe(302)
+      expect(new URL(redirectUri).origin, `redirect_uri: ${redirectUri}`).toBe(
+        new URL(baseURL).origin
+      )
+      expect(redirectUri, 'the prefix was used').not.toContain('evil.example')
+    })
+  }
+
+  // Shows the checks above reach the frontend with their header: a valid prefix is used. On CDP the platform's proxy
+  // may set the header itself, so this runs only against compose.yml or epr-local-environment; the checks above still
+  // run there, and pass either way when the frontend never sees a client's header.
+  test('a redirect uses a valid X-Forwarded-Prefix', async ({ request }) => {
+    // eslint-disable-next-line playwright/no-skipped-test -- on CDP the platform's proxy may replace the header
+    test.skip(!!process.env.ENVIRONMENT, 'on CDP the proxy may set the header')
+
+    const response = await request.get('/about', {
+      headers: { 'X-Forwarded-Prefix': '/journey-test-prefix' },
+      maxRedirects: 0
+    })
+
+    expect(response.headers().location).toBe('/journey-test-prefix/signin-oidc')
+  })
 
   test('the cookie banner refuses a post without the anti-CSRF token', async ({
     request

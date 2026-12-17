@@ -22,11 +22,6 @@ const knownGaps = [
       "The ID token's signature isn't verified against B2C's signing keys. OpenID Connect allows relying on TLS for a token from the token endpoint, so this is defence in depth"
   },
   {
-    id: 'redirect-backslash',
-    reason:
-      'isSafeRedirect allows /\\ and control characters, which browsers read as a link to another site'
-  },
-  {
     id: 'sign-out-get',
     reason:
       'Sign-out is a GET, so any site can sign a user out (logout CSRF). It should be a POST with the crumb'

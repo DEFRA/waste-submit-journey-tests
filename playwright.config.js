@@ -2,10 +2,17 @@ import { defineConfig, devices } from '@playwright/test'
 
 import { apiBaseUrl, gatewayHeaders } from './test/support/api.js'
 import {
+  checkActiveScanTarget,
+  runsActiveScan,
   runsApi,
   runsFrontend,
+  scanTimeLimitMinutes,
   selectedProfile
 } from './test/support/profile.js'
+import {
+  COMPOSE_FRONTEND_URL,
+  cdpFrontendUrl
+} from './test/support/frontend-url.js'
 import { SIGNED_IN_STATE } from './test/support/sign-in.js'
 
 // PROFILE chooses what runs: everything, the frontend journeys only, or the API checks only (test/support/profile.js).
@@ -17,17 +24,28 @@ const frontend = runsFrontend(profile)
 // frontend, so a run without the frontend journeys doesn't use it.
 const zapUrl = frontend ? process.env.ZAP_URL : undefined
 
+// The security profiles add ZAP's active scan (test/support/zap-active.js), which only ZAP can run: security against
+// compose.yml, security-cdp against perf-test (test/support/profile.js).
+const activeScan = runsActiveScan(profile)
+if (activeScan && !zapUrl) {
+  throw new Error(
+    `PROFILE=${profile} runs ZAP's active scan: set ZAP_URL (npm run test:security:active, or the README, Active scan)`
+  )
+}
+
 // On CDP the Portal sets ENVIRONMENT (dev, test, perf-test). Locally the frontend runs in epr-local-environment
 // (submit-data profile) on port 8019; FRONTEND_URL overrides either. Scanning locally, ZAP and the frontend both run in
 // this repo's compose.yml, where the frontend is https://localhost:3000 (https-proxy; see the comments there).
-const COMPOSE_FRONTEND_URL = 'https://localhost:3000'
 const baseURL =
   process.env.FRONTEND_URL ||
   (process.env.ENVIRONMENT
-    ? `https://waste-submit-reg-packaging-fe.${process.env.ENVIRONMENT}.cdp-int.defra.cloud`
+    ? cdpFrontendUrl(process.env.ENVIRONMENT)
     : zapUrl
       ? COMPOSE_FRONTEND_URL
       : 'http://localhost:8019')
+
+// The active scan attacks whatever baseURL is, so only the one site its profile allows.
+checkActiveScanTarget(profile, baseURL)
 
 // The browser hands every URL to ZAP. ZAP in Docker takes localhost to mean its own container's network, which it
 // shares with compose.yml's https-proxy: so localhost:3000 reaches the frontend there, and any other localhost address
@@ -49,22 +67,34 @@ const proxyServer = zapUrl || process.env.HTTP_PROXY
 const proxy = proxyServer ? { server: proxyServer } : undefined
 
 // With ZAP: zap-setup checks ZAP is up and starts a new session before the tests, and zap-alerts reads what it found
-// once they've all finished, pass or fail. Neither needs a browser.
+// once they've all finished, pass or fail. Neither needs a browser. In the security profile zap-active-scan takes
+// zap-alerts' place (and in security-cdp): it signs in again in a browser, runs the active scan, then reads the alerts of
+// both scans.
+const zapAlertsProject = activeScan
+  ? {
+      name: 'zap-active-scan',
+      testDir: './test/security',
+      testMatch: 'zap-active-scan.teardown.js',
+      use: { ...devices['Desktop Chrome'] },
+      // The scan's time limit, plus signing in, reading what it sent and waiting for the passive scan.
+      timeout: (scanTimeLimitMinutes(profile) + 15) * 60_000
+    }
+  : {
+      name: 'zap-alerts',
+      testDir: './test/security',
+      testMatch: 'zap-alerts.teardown.js',
+      // Waiting for the passive scan to finish can take up to two minutes (test/support/zap.js).
+      timeout: 180_000
+    }
 const zapProjects = zapUrl
   ? [
       {
         name: 'zap-setup',
         testDir: './test/security',
         testMatch: 'zap.setup.js',
-        teardown: 'zap-alerts'
+        teardown: zapAlertsProject.name
       },
-      {
-        name: 'zap-alerts',
-        testDir: './test/security',
-        testMatch: 'zap-alerts.teardown.js',
-        // Waiting for the passive scan to finish can take up to two minutes (test/support/zap.js).
-        timeout: 180_000
-      }
+      zapAlertsProject
     ]
   : []
 

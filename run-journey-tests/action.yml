@@ -6,7 +6,7 @@ inputs:
     description: Image tag of waste-submit-reg-packaging-fe to test (default latest)
     required: false
   profile:
-    description: What to run, as the CDP Portal's Profile does (the README, Profiles). frontend (the default) is the frontend journeys through ZAP; accessibility is the @accessibility tests only. The API checks need a deployed API, which GitHub can't reach, so api isn't available here.
+    description: What to run, as the CDP Portal's Profile does (the README, Profiles). frontend (the default) is the frontend journeys through ZAP; accessibility is the @accessibility tests only; security is the frontend journeys through ZAP then ZAP's active scan of the frontend, signed in, which needs b2c stub (the README, Active scan). The API checks need a deployed API, which GitHub can't reach, so api isn't available here.
     required: false
     default: frontend
   journey-tests-ref:
@@ -54,8 +54,15 @@ runs:
         esac
         case "$PROFILE" in
           frontend|accessibility) ;;
+          # The active scan sends thousands of attack requests: never through the B2C test tenant.
+          security)
+            if [ "$B2C" != "stub" ]; then
+              echo "::error::The security profile's active scan signs in through the B2C stub only, so no attack traffic reaches the B2C test tenant. Use b2c stub."
+              exit 1
+            fi ;;
+          security-cdp) echo "::error::The security-cdp profile scans perf-test, from the CDP Portal. On GitHub, use security."; exit 1 ;;
           api) echo "::error::The api profile needs a deployed API, which GitHub can't reach. Run it from the CDP Portal with Profile api."; exit 1 ;;
-          *) echo "::error::Unknown profile '$PROFILE'. Use frontend or accessibility."; exit 1 ;;
+          *) echo "::error::Unknown profile '$PROFILE'. Use frontend, accessibility or security."; exit 1 ;;
         esac
         case "$B2C" in
           tenant)
@@ -103,7 +110,8 @@ runs:
       run: docker compose up --wait --wait-timeout 300 -d --quiet-pull
     # frontend: every frontend test, accessibility included, through ZAP, so the run also fails on any High or Medium
     # security alert ZAP finds (test/security). accessibility: the @accessibility tests only, not through ZAP, as on
-    # CDP (entrypoint.sh).
+    # CDP (entrypoint.sh). security: the frontend run, then ZAP's active scan of the frontend (up to 30 minutes), which
+    # fails on the same alerts, or if the scan lost its session, missed a page or didn't finish.
     - name: Run the tests
       shell: bash
       env:
@@ -114,6 +122,8 @@ runs:
         if [ "$PROFILE" = "accessibility" ]; then
           # Without ZAP, playwright.config.js would default to epr-local-environment's port, so name compose.yml's.
           FRONTEND_URL=https://localhost:3000 npm run test:accessibility
+        elif [ "$PROFILE" = "security" ]; then
+          ZAP_URL=http://localhost:8080 npm run test:security:active
         else
           ZAP_URL=http://localhost:8080 npm test
         fi
@@ -136,17 +146,17 @@ runs:
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: ${{ inputs.b2c == 'stub' && 'allure-report-stub' || 'allure-report' }}
+        name: ${{ inputs.profile == 'security' && 'allure-report-security' || inputs.b2c == 'stub' && 'allure-report-stub' || 'allure-report' }}
         path: ./allure-report
     - name: Upload ZAP report
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: ${{ inputs.b2c == 'stub' && 'zap-report-stub' || 'zap-report' }}
+        name: ${{ inputs.profile == 'security' && 'zap-report-security' || inputs.b2c == 'stub' && 'zap-report-stub' || 'zap-report' }}
         path: ./zap-report
     - name: Upload docker compose logs
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: ${{ inputs.b2c == 'stub' && 'docker-compose-logs-stub' || 'docker-compose-logs' }}
+        name: ${{ inputs.profile == 'security' && 'docker-compose-logs-security' || inputs.b2c == 'stub' && 'docker-compose-logs-stub' || 'docker-compose-logs' }}
         path: ./logs.txt

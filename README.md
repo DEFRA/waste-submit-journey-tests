@@ -17,6 +17,8 @@ dev, test and perf-test.
   - [When it runs](#when-it-runs)
   - [Running it locally](#running-it-locally)
   - [When it fails](#when-it-fails)
+  - [Active scan](#active-scan)
+  - [Active scan of perf-test](#active-scan-of-perf-test)
   - [What it doesn't cover](#what-it-doesnt-cover)
 - [Targeted security checks](#targeted-security-checks)
   - [Known gaps](#known-gaps)
@@ -143,24 +145,28 @@ sets `RESULTS_OUTPUT_S3_PATH`.
 The suite holds two kinds of test: the frontend journeys (browser, sign-in, security scan) and the
 [API checks](#api-checks). The `PROFILE` environment variable chooses what a run does:
 
-| `PROFILE`       | Runs                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------- |
-| not set         | Everything: the frontend journeys, and the API checks where there is an API to call   |
-| `frontend`      | The frontend journeys only, through OWASP ZAP where there is one                      |
-| `api`           | The API checks only: no browser, no sign-in, no ZAP. Fails if there is no API to call |
-| `accessibility` | The `@accessibility` tests only ([Accessibility](#accessibility))                     |
-| `compatibility` | The `@compat` tests on BrowserStack ([Cross-browser](#cross-browser-browserstack))    |
+| `PROFILE`       | Runs                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| not set         | Everything: the frontend journeys, and the API checks where there is an API to call                          |
+| `frontend`      | The frontend journeys only, through OWASP ZAP where there is one                                             |
+| `api`           | The API checks only: no browser, no sign-in, no ZAP. Fails if there is no API to call                        |
+| `accessibility` | The `@accessibility` tests only ([Accessibility](#accessibility))                                            |
+| `compatibility` | The `@compat` tests on BrowserStack ([Cross-browser](#cross-browser-browserstack))                           |
+| `security`      | The frontend journeys through ZAP, then ZAP's [active scan](#active-scan). Not on CDP                        |
+| `security-cdp`  | The same, from the CDP Portal against perf-test only ([Active scan of perf-test](#active-scan-of-perf-test)) |
 
 Any other value fails the run, so a typo can't quietly run everything.
 
 Who sets it:
 
-| Run                                                    | Profile    | Set by                                                |
-| ------------------------------------------------------ | ---------- | ----------------------------------------------------- |
-| Pull request on `waste-submit-reg-packaging-fe`        | `frontend` | The `profile` input of the `run-journey-tests` action |
-| After a deployment of `waste-submit-reg-packaging-fe`  | `frontend` | The Profile field of the test run in the CDP Portal   |
-| After a deployment of `waste-submit-reg-packaging-api` | `api`      | The Profile field of the test run in the CDP Portal   |
-| By hand, from the Portal or your machine               | any        | The Portal's Profile field, or `PROFILE=api npm test` |
+| Run                                                            | Profile        | Set by                                                                                 |
+| -------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------- |
+| Pull request on `waste-submit-reg-packaging-fe`                | `frontend`     | The `profile` input of the `run-journey-tests` action                                  |
+| After a deployment of `waste-submit-reg-packaging-fe`          | `frontend`     | The Profile field of the test run in the CDP Portal                                    |
+| After a deployment of `waste-submit-reg-packaging-api`         | `api`          | The Profile field of the test run in the CDP Portal                                    |
+| Weekday nights on `main`, and by hand on any branch, on GitHub | `security`     | `.github/workflows/security-scan.yml` here, or the frontend's own one for its branches |
+| By hand, from the Portal, against perf-test only               | `security-cdp` | The Portal's Profile field ([Active scan of perf-test](#active-scan-of-perf-test))     |
+| By hand, from the Portal or your machine                       | any            | The Portal's Profile field, or `PROFILE=api npm test`                                  |
 
 `npm run test:frontend` and `npm run test:api` set it for you. `playwright.config.js` reads it
 (`test/support/profile.js`) to choose the Playwright projects; `entrypoint.sh` reads it to decide whether to start ZAP.
@@ -372,7 +378,7 @@ ZAP runs in Docker, from this repo's `compose.yml`, along with the frontend and 
 (regulator profile), or the frontend's own `npm run dev`.
 
 ```bash
-docker compose up -d --wait   # the frontend and its HTTPS proxy, ZAP, waste-submit-stubs, Redis, MongoDB, LocalStack
+docker compose up -d --wait   # the frontend and its HTTPS proxy, ZAP, waste-submit-stubs, Redis, MongoDB, Floci
 npm run test:security         # the journey tests (not @accessibility) through ZAP, then the alert check
 docker compose down           # when you're done
 ```
@@ -405,10 +411,122 @@ the evidence and the fix.
    the same problem on a new page still fails. Prefer teaching ZAP over accepting an alert where ZAP allows it, as
    `zap-setup` does for the `crumb` field.
 
+### Active scan
+
+The passive scan only reads the traffic. ZAP's **active scan** sends requests of its own: it replays each request the
+journeys made with attack values in its query string and form fields, to show whether a page can be exploited
+(reflected cross-site scripting, injection, open redirects, path traversal and the rest of ZAP's default scan policy).
+It sends thousands of requests and submits forms, so it runs against the frontend in `compose.yml` (the `security`
+profile), signed in through the [B2C stub](#against-the-b2c-stub), with waste-submit-stubs as the API and the uploader.
+The only CDP environment it may attack is perf-test, by hand, with its own profile
+([Active scan of perf-test](#active-scan-of-perf-test)). The `security` profile refuses to run when `ENVIRONMENT` is
+set, and the `run-journey-tests` action refuses it without `b2c: stub`.
+
+| Where                                  | How                                                                                                                                                   |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Weekday nights at 02:00 UTC, on `main` | `.github/workflows/security-scan.yml` (ZAP Active Scan of the Frontend), against the frontend's latest image                                          |
+| By hand, on a branch of this repo      | Run that workflow on the branch from the Actions tab: it uses the branch's tests and action. Its input takes a frontend image tag (default latest)    |
+| By hand, on a branch of the frontend   | The frontend's own ZAP Active Scan workflow builds the branch's image and runs this profile, with this repo's branch of the same name if there is one |
+| Your machine                           | `npm run test:security:active` ([below](#running-the-active-scan-locally))                                                                            |
+
+Pull requests and the CDP Portal's runs after a deployment don't run it: they stay on the passive scan.
+
+In the `security` and `security-cdp` profiles, `zap-active-scan` (`test/security/zap-active-scan.teardown.js`) takes `zap-alerts`' place
+after the journey tests, pass or fail:
+
+1. **Signs in again** through ZAP in a browser of its own, and uploads a file, so the pages that need an upload in the
+   session have one. A journey may have ended the session the tests share, and the scan would then replay a dead
+   cookie. ZAP sends this session's cookies on every request it sends to the frontend (a replacer rule, removed
+   afterwards).
+2. **Scans the frontend's origin**, every page in ZAP's history, except what it must never request: `/sign-out` and
+   `/signin-oidc` (they would end or replace its session), `/demo/` (the CDP template's demo pages) and
+   `/upload-and-scan/` (the CDP uploader's address, here the stub of it). ZAP's anti-CSRF handling fetches a fresh
+   `crumb` for each form it attacks. In these profiles `zap-setup` also keeps those pages out of ZAP's history from the
+   start: ZAP fetches the fresh `crumb` from the page it last saw the token on, whatever the scan excludes, and with
+   the sign-in error page as that page the form attacks were refused before reaching the form.
+3. **Fails the run** when:
+   - the scan didn't finish within **30 minutes** (**60** on perf-test): it's stopped, and hasn't attacked every page
+   - any page under `/report-packaging-data` the journeys reached got no attack request
+   - any attack request was answered with the redirect to sign in: the scan lost its session, so it didn't test what a
+     signed-in user can reach
+   - the scan requested an excluded page
+   - ZAP raised a High or Medium alert on the frontend, from either scan, that isn't in
+     `test/support/zap-accepted-alerts.js`: one list for both scans, handled as in [When it fails](#when-it-fails)
+
+`zap-report/zap-alerts.json` holds what the scan did under `activeScan`: whether it finished, how many requests it
+sent, each report page with its number of attack requests, and any problems. With `zap-report.html`, it's the
+`zap-report-security` artifact of the run, pass or fail.
+
+#### Running the active scan locally
+
+```bash
+COMPOSE_FILE=compose.yml:compose.b2c-stub.yml WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET=unused docker compose up -d --wait
+B2C_STUB=true EPR_USER_EMAIL=tester@example.com EPR_USER_PASSWORD=any-password npm run test:security:active
+COMPOSE_FILE=compose.yml:compose.b2c-stub.yml WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET=unused docker compose down
+```
+
+It takes the journeys' time plus up to 30 minutes.
+
+#### ZAP's memory
+
+ZAP's DOM-based cross-site scripting rule (40026) drives a headless Firefox for each request the scan sends at once,
+about 0.4 GiB each. Left to itself, ZAP sends twice the machine's cores at once: 24 browsers on a 12-core laptop filled
+a 12 GiB Docker VM and ZAP was killed. So the scan always sends **8** at once (`activeScanThreads` in
+`test/support/profile.js`), on any machine and on perf-test, where it also limits the load. Locally that peaks at about
+6 GiB, and it finished in under 5 minutes. `ZAP_ACTIVE_SCAN_THREADS` (1 to 24) changes it for a run.
+
+`compose.yml` limits ZAP's container to 7 GiB, so a runaway can't take the frontend and the rest of the stack with it.
+Give Docker at least 10 GiB. If ZAP is stopped part-way through a scan, the next run's setup removes the signed-in
+session the scan left in ZAP.
+
+### Active scan of perf-test
+
+The `security-cdp` profile runs the same journeys and [active scan](#active-scan) from the CDP Portal against the
+frontend deployed in **perf-test**, through CDP's ingress and with its real settings. `test/support/profile.js` refuses
+it with any other `ENVIRONMENT` (prod included) or none. It isn't scheduled and never runs after a deployment: start it
+by hand, in the Portal's test suite Run form, with Environment **perf-test** and Profile **security-cdp**.
+`entrypoint.sh` starts ZAP for it as for the passive runs, chained to the platform proxy.
+
+What differs from the `security` profile:
+
+- **Sign-in is the real B2C test tenant,** with the test user from the Portal's secrets, once for the journeys and once
+  for the scan's own session. The scan never requests `/signin-oidc`, so no attack traffic goes to B2C.
+- **The scan may take 60 minutes,** as every request goes through the platform proxy.
+- **The API, the CDP uploader and B2C are real, but they aren't what it tests:** their own tickets and teams test
+  them, and the scan never attacks them directly. But the frontend calls them for the scan's requests, with the
+  attack values in them, so they see far more than one user's traffic. Above all, every showing of the upload page with
+  a valid period starts an upload: the frontend asks the API to start one and the uploader to `/initiate` one. A scan
+  in compose.yml sends that page 650 to 1,000 requests, most of them with the period intact (the attack is on another
+  parameter), so one run can start hundreds of uploads in perf-test's API and the real CDP uploader. None of them sends
+  a file, but each is a record in both.
+- **"Check your upload" isn't scanned.** Its form submits the period's data, which can't be undone and stops any more
+  uploads for that period. The submit needs the confirmation ticked, and on perf-test the journeys only post the form
+  without it, so the scan has no request that submits to replay; leaving the page out makes sure of it
+  (`test/support/zap-active.js`). The scan in compose.yml attacks it, submit included, against the stub API.
+
+Before you run it:
+
+1. **Agree a time with whoever uses perf-test.** Performance test runs there would see the scan's load, and the scan
+   would see theirs.
+2. **Tell the teams whose services it reaches, first:** the CDP platform team (their penetration testing FAQ asks to
+   be told before any security testing on the platform), who also run the CDP uploader; and the
+   waste-submit-reg-packaging-api team. Say when it runs and that it will start hundreds of uploads: their logs and
+   alerts will show the attack values the frontend passes on, and the uploads it leaves.
+3. **Check what else on the frontend writes data the scan could repeat.** Today that's the cookie settings (the
+   user's own cookie), starting an upload (above) and the submit on "Check your upload", which is excluded. When a new
+   page that writes data arrives, decide whether the scan may attack it on perf-test before running this profile, and
+   add it to `PERF_TEST_EXCLUDED_PATHS` in `test/support/zap-active.js` if not.
+
+Alerts are judged as in the other runs, with the same accepted-alerts file. The ZAP report and `zap-alerts.json` are
+attached to the run's Allure report.
+
 ### What it doesn't cover
 
-- **Active scanning** (ZAP sending attack payloads, such as injection, to the frontend) isn't run: it would change
-  data on shared environments and needs agreeing with the environment's owners first.
+- **Active scanning of dev, test or prod:** it would change data that other teams test with, or real data. The
+  [active scan](#active-scan) runs against `compose.yml`, or perf-test by hand.
+- **The API, the CDP uploader and B2C themselves:** their own tickets and teams test them (the API under SUB-485).
+- **Authorisation:** whether one organisation's user can reach another's data. ZAP can't find that; it needs scripted
+  tests.
 - **Pages the journey tests don't reach.** Alerts for B2C's own sign-in pages are left out with the other hosts'.
 - **What only a request built for it can show:** how sign-in is set up, where redirects can go, and the session's
   lifecycle. The [targeted security checks](#targeted-security-checks) cover those.
@@ -422,14 +540,14 @@ whether a session ends. `test/specs/security.spec.js` checks those directly. The
 with the other journey tests, so on every frontend pull request, on CDP and with `npm run test:security`, and through
 ZAP where there is one. They change no shared data: the redirect checks only change the test's own cookie consent.
 
-| Checks                     | What they check                                                                                                                                                                                                                                                      |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| security headers           | HSTS (a year or more), `X-Frame-Options`, `X-Content-Type-Options`, a Content Security Policy that blocks framing, plugins and inline script, `Referrer-Policy`, `Permissions-Policy`, no `X-XSS-Protection` filter, and `no-store` on pages with the user's content |
-| signed out                 | every page in `SIGNED_IN_PAGES` sends a signed-out user to sign in, even with a missing or unknown period; the session, OAuth state, anti-CSRF and consent cookies are `HttpOnly` and `SameSite`, and `Secure` over HTTPS                                            |
-| starting sign-in           | the redirect to B2C asks for a code, with `state`, PKCE (`S256`) and a `nonce`, back to this site; an error from B2C shows the error page instead of starting sign-in again (a loop)                                                                                 |
-| redirects stay on the site | the cookie banner's `returnUrl` refuses absolute, protocol-relative, backslash and tab URLs; its form refuses a post without the anti-CSRF token; signing out takes a POST                                                                                           |
-| the session                | the session ID changes on sign-in, and neither the old ID nor the signed-in one works after sign-out. It signs in through B2C itself, so it doesn't end the session the other tests share                                                                            |
-| ID tokens                  | sign-in fails when B2C returns an expired token, or one for another audience, from another issuer or with a bad signature. [B2C stub only](#against-the-b2c-stub)                                                                                                    |
+| Checks                     | What they check                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| security headers           | HSTS (a year or more), `X-Frame-Options`, `X-Content-Type-Options`, a Content Security Policy that blocks framing, plugins and inline script, `Referrer-Policy`, `Permissions-Policy`, no `X-XSS-Protection` filter, and `no-store` on pages with the user's content                                                                                                                                                   |
+| signed out                 | every page in `SIGNED_IN_PAGES` sends a signed-out user to sign in, even with a missing or unknown period; the session, OAuth state, anti-CSRF and consent cookies are `HttpOnly` and `SameSite`, and `Secure` over HTTPS                                                                                                                                                                                              |
+| starting sign-in           | the redirect to B2C asks for a code, with `state`, PKCE (`S256`) and a `nonce`, back to this site; an error from B2C shows the error page instead of starting sign-in again (a loop)                                                                                                                                                                                                                                   |
+| redirects stay on the site | the cookie banner's `returnUrl` refuses absolute, protocol-relative, backslash and tab URLs; its form refuses a post without the anti-CSRF token; signing out takes a POST; redirects and the sign-in `redirect_uri` ignore an `X-Forwarded-Prefix` header pointing at another site (absolute, protocol-relative, backslash, tab, leading space, two values), and use a valid one (not on CDP, whose proxy may set it) |
+| the session                | the session ID changes on sign-in, and neither the old ID nor the signed-in one works after sign-out. It signs in through B2C itself, so it doesn't end the session the other tests share                                                                                                                                                                                                                              |
+| ID tokens                  | sign-in fails when B2C returns an expired token, or one for another audience, from another issuer or with a bad signature. [B2C stub only](#against-the-b2c-stub)                                                                                                                                                                                                                                                      |
 
 `test/support/security.js` has the helpers, unit tested in `test/unit/security.test.js` (`npm run test:unit`).
 
