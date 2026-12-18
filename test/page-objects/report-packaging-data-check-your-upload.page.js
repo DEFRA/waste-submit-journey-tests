@@ -3,7 +3,7 @@ import { expect } from '@playwright/test'
 import { Page } from '#page-objects/page.js'
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 
-// "Check your upload": the file the producer uploaded, for them to check, confirm and submit to the regulator (SUB-461).
+// "Check and submit": the file the producer uploaded, for them to check, confirm and submit to the regulator (SUB-461).
 class ReportPackagingDataCheckYourUploadPage extends Page {
   // Uploads a file, the way a user reaches the page, and waits for it to be checked. The wait is longer in a deployed
   // environment, so a test that opens this page needs a longer timeout than the default.
@@ -12,7 +12,7 @@ class ReportPackagingDataCheckYourUploadPage extends Page {
 
     await uploadPage.open({ period })
     await uploadPage.upload()
-    await expect(this.pageHeading).toHaveText('Check your upload', {
+    await expect(this.pageHeading).toHaveText('Check and submit', {
       timeout: 60_000
     })
   }

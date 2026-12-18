@@ -33,12 +33,12 @@ const EXCLUDED_PATHS = [
   'upload-and-scan(?:\\/.*)?'
 ]
 
-// Left out on perf-test as well (security-cdp), where the API is real. "Check your upload" submits the period's data:
+// Left out on perf-test as well (security-cdp), where the API is real. "Check and submit" submits the period's data:
 // that can't be undone, and nothing more can be uploaded for the period after it. The submit needs the confirmation
 // ticked, and on perf-test the journeys only post the form without it, so ZAP has no request that submits to replay;
 // this makes sure of it. The scan in compose.yml, whose API is a stub, still attacks the page, submit included.
 const PERF_TEST_EXCLUDED_PATHS = [
-  'report-packaging-data\\/check-your-answers(?:[\\/?].*)?'
+  'report-packaging-data\\/check-and-submit(?:[\\/?].*)?'
 ]
 
 const excludedPaths = (profile) =>

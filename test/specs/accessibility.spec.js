@@ -162,7 +162,7 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     })
 
     await test.step('check your upload page', async () => {
-      await expect(uploadPage.pageHeading).toHaveText('Check your upload', {
+      await expect(uploadPage.pageHeading).toHaveText('Check and submit', {
         timeout: 60_000
       })
       await expectNoAccessibilityViolations(page)

@@ -26,7 +26,7 @@ const CONTEXT = 'waste-submit-reg-packaging-fe'
 const profile = selectedProfile()
 const timeLimitMinutes = scanTimeLimitMinutes(profile)
 const CHECK_YOUR_UPLOAD_URL =
-  /\/report-packaging-data\/check-your-answers\?submission=[0-9a-f-]{36}$/
+  /\/report-packaging-data\/check-and-submit\?submission=[0-9a-f-]{36}$/
 
 // A session of its own for the scan. A journey may have ended the one the tests share (signing out, or clearing
 // cookies to test an ended session), and the scan would then replay a dead cookie on every request. Signed in again
