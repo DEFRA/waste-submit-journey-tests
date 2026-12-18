@@ -6,6 +6,9 @@
 // journey-test suites (waste-packaging-regulator-tests). Low and Informational go on the report.
 const FAILING_RISKS = ['High', 'Medium']
 
+// The engines ZAP's packaged scans run their scripts with, in the order they try them.
+const JAVASCRIPT_ENGINES = ['Oracle Nashorn', 'Graal.js']
+
 class Zap {
   constructor(zapUrl) {
     this.zapUrl = zapUrl
@@ -128,18 +131,79 @@ class Zap {
 
   // Sends cookieHeader as the Cookie header of every request ZAP sends to urlRegex, the active scan's included. ZAP
   // keeps replacer rules across sessions, so remove it when done.
-  async replaceCookieHeader({ description, urlRegex, cookieHeader }) {
+  replaceCookieHeader({ description, urlRegex, cookieHeader }) {
+    return this.replaceRequestHeader({
+      description,
+      urlRegex,
+      header: 'Cookie',
+      value: cookieHeader
+    })
+  }
+
+  // Sends the header with that value on every request ZAP sends to urlRegex, adding it where a request has none. Its
+  // own requests and the active scan's alike, so the scan can't attack the header: use it for what must stay fixed,
+  // such as the API key. A rule of the same name is replaced.
+  async replaceRequestHeader({ description, urlRegex, header, value }) {
     await this.removeReplacerRule(description)
     await this.json('/JSON/replacer/action/addRule/', {
       description,
       enabled: 'true',
       matchType: 'REQ_HEADER',
       matchRegex: 'false',
-      matchString: 'Cookie',
-      replacement: cookieHeader,
+      matchString: header,
+      replacement: value,
       initiators: '',
       url: urlRegex
     })
+  }
+
+  // How long ZAP waits for a response before giving up on it, in seconds: 20 unless set. The API's producer material
+  // totals can take longer.
+  async setConnectionTimeout(seconds) {
+    await this.json('/JSON/network/action/setConnectionTimeout/', {
+      timeout: String(seconds)
+    })
+  }
+
+  // Loads and enables HTTP sender scripts from files in ZAP's container, as ZAP's packaged API scan does with its two
+  // (raise an alert on a 5xx response, and on an unexpected content type). Named after the file; one already loaded
+  // (a rerun against the same ZAP) is only enabled again.
+  async loadHttpSenderScripts(fileNames) {
+    const { listEngines } = await this.json('/JSON/script/view/listEngines/')
+    const engine = JAVASCRIPT_ENGINES.find((wanted) =>
+      listEngines.some((each) => each.endsWith(` : ${wanted}`))
+    )
+    if (!engine) {
+      throw new Error(
+        `ZAP has no JavaScript engine for its scripts (${JAVASCRIPT_ENGINES.join(' or ')}); it has: ${listEngines.join(', ')}`
+      )
+    }
+    const { listScripts = [] } = await this.json(
+      '/JSON/script/view/listScripts/'
+    )
+    for (const fileName of fileNames) {
+      const scriptName = fileName.split('/').pop()
+      if (!listScripts.some(({ name }) => name === scriptName)) {
+        await this.json('/JSON/script/action/load/', {
+          scriptName,
+          scriptType: 'httpsender',
+          scriptEngine: engine,
+          fileName
+        })
+      }
+      await this.json('/JSON/script/action/enable/', { scriptName })
+    }
+  }
+
+  // ZAP reads the OpenAPI document from file, a path in its own container, and sends a request to each operation at
+  // target, filling in each parameter from its example or default. Gives ZAP's warnings about the import (an operation
+  // it couldn't build a request for, for one), which are empty when all went well.
+  async importOpenApiFile({ file, target }) {
+    const { importFile } = await this.json('/JSON/openapi/action/importFile/', {
+      file,
+      target
+    })
+    return importFile
   }
 
   async removeReplacerRule(description) {
@@ -157,7 +221,8 @@ class Zap {
 
   // threadsPerHost: how many requests the scan sends at once (activeScanThreads in profile.js). ZAP keeps the option
   // across sessions, so it's set on every scan.
-  async startActiveScan({ url, contextId, threadsPerHost }) {
+  // scanPolicyName: the scan rules to run, such as API-Minimal (the API scan); ZAP's default policy when not given.
+  async startActiveScan({ url, contextId, threadsPerHost, scanPolicyName }) {
     if (threadsPerHost !== undefined) {
       await this.json('/JSON/ascan/action/setOptionThreadPerHost/', {
         Integer: String(threadsPerHost)
@@ -167,7 +232,8 @@ class Zap {
       url,
       recurse: 'true',
       inScopeOnly: 'false',
-      contextId
+      ...(contextId !== undefined && { contextId }),
+      ...(scanPolicyName !== undefined && { scanPolicyName })
     })
     return scan
   }
@@ -226,6 +292,28 @@ class Zap {
       )
     }
     return messages
+  }
+
+  // Every request ZAP sent or saw under baseUrl, its own and the active scan's, as their request and response headers
+  // (the coverage check needs only the request line and the status). A page at a time: ZAP's start counts from 1.
+  async messages(baseUrl, { batch = 500 } = {}) {
+    const all = []
+    for (let start = 1; ; start += batch) {
+      const { messages } = await this.json('/JSON/core/view/messages/', {
+        baseurl: baseUrl,
+        start: String(start),
+        count: String(batch)
+      })
+      all.push(
+        ...messages.map(({ requestHeader, responseHeader }) => ({
+          requestHeader,
+          responseHeader
+        }))
+      )
+      if (messages.length < batch) {
+        return all
+      }
+    }
   }
 
   async alerts(baseUrl) {

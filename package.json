@@ -21,6 +21,7 @@
     "test:accessibility": "npm run clean && playwright test --grep @accessibility",
     "test:security": "npm run clean && ZAP_URL=${ZAP_URL:-http://localhost:8080} playwright test --grep-invert @accessibility",
     "test:security:active": "npm run clean && PROFILE=security ZAP_URL=${ZAP_URL:-http://localhost:8080} playwright test",
+    "test:security:api": "npm run clean && PROFILE=${PROFILE:-api-security} ZAP_URL=${ZAP_URL:-http://localhost:8080} ZAP_API_TARGET=${ZAP_API_TARGET:-https://api-tls:8443} API_URL=${API_URL:-http://localhost:8085} playwright test",
     "test:unit": "node --test 'test/unit/**/*.test.js'",
     "test:compatibility": "npm run clean && browserstack-node-sdk playwright test --config=playwright.compatibility.config.js",
     "install:browsers": "playwright install --with-deps chromium",

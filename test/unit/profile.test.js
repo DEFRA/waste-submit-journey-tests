@@ -4,9 +4,12 @@ import { describe, it } from 'node:test'
 import {
   activeScanThreads,
   checkActiveScanTarget,
+  checkApiScanTarget,
   DEFAULT_ACTIVE_SCAN_THREADS,
   runsActiveScan,
   runsApi,
+  runsApiActiveScan,
+  runsApiScan,
   runsFrontend,
   scanTimeLimitMinutes,
   selectedProfile
@@ -199,5 +202,82 @@ describe('activeScanThreads', () => {
         /ZAP_ACTIVE_SCAN_THREADS must be a whole number from 1 to 24/
       )
     }
+  })
+})
+
+describe('the API scan profiles', () => {
+  it('are accepted', () => {
+    for (const profile of ['api-security', 'api-security-passive']) {
+      assert.equal(selectedProfile({ PROFILE: profile }), profile)
+    }
+  })
+
+  it('are refused against a CDP environment: the scan writes to what it scans', () => {
+    for (const profile of ['api-security', 'api-security-passive']) {
+      assert.throws(
+        () => selectedProfile({ PROFILE: profile, ENVIRONMENT: 'perf-test' }),
+        /never a CDP environment/,
+        profile
+      )
+    }
+  })
+
+  it('run only the API scan: no frontend journeys, no API checks, no active scan of the frontend', () => {
+    for (const profile of ['api-security', 'api-security-passive']) {
+      assert.equal(runsApiScan(profile), true, profile)
+      assert.equal(runsFrontend(profile), false, profile)
+      assert.equal(runsApi(profile), false, profile)
+      assert.equal(runsActiveScan(profile), false, profile)
+    }
+  })
+
+  it('run the active scan in api-security only; api-security-passive is the passive scan alone', () => {
+    assert.equal(runsApiActiveScan('api-security'), true)
+    assert.equal(runsApiActiveScan('api-security-passive'), false)
+  })
+
+  it('are the only profiles that run the API scan', () => {
+    for (const profile of [
+      'default',
+      'frontend',
+      'api',
+      'accessibility',
+      'compatibility',
+      'security',
+      'security-cdp'
+    ]) {
+      assert.equal(runsApiScan(profile), false, profile)
+      assert.equal(runsApiActiveScan(profile), false, profile)
+    }
+  })
+})
+
+describe('checkApiScanTarget', () => {
+  it('lets the scan reach the API on a compose network or this machine, over HTTPS or HTTP', () => {
+    for (const url of [
+      'https://api-tls:8443',
+      'http://your-backend:8085',
+      'http://waste-submit-reg-packaging-api:8085/',
+      'http://localhost:8085'
+    ]) {
+      assert.doesNotThrow(() => checkApiScanTarget(url), url)
+    }
+  })
+
+  it('refuses any CDP address, prod included, and anything that is not http or https', () => {
+    for (const url of [
+      'https://waste-submit-reg-packaging-api.perf-test.cdp-int.defra.cloud',
+      'https://waste-submit-reg-packaging-api.prod.cdp-int.defra.cloud',
+      'https://something.defra.cloud',
+      'https://www.gov.uk',
+      'ftp://your-backend',
+      'ws://api-tls:8443'
+    ]) {
+      assert.throws(() => checkApiScanTarget(url), /API scan/, url)
+    }
+  })
+
+  it('refuses no target at all', () => {
+    assert.throws(() => checkApiScanTarget(undefined), /ZAP_API_TARGET/)
   })
 })
