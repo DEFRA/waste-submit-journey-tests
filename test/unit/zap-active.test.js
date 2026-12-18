@@ -463,9 +463,9 @@ describe('assessActiveScan: refused requests', () => {
 })
 
 describe('the exclusions on perf-test (security-cdp)', () => {
-  const CHECK_YOUR_UPLOAD = '/report-packaging-data/check-your-answers'
+  const CHECK_YOUR_UPLOAD = '/report-packaging-data/check-and-submit'
 
-  it('leave out "Check your upload", whose form submits the data for good', () => {
+  it('leave out "Check and submit", whose form submits the data for good', () => {
     for (const path of [
       CHECK_YOUR_UPLOAD,
       `${CHECK_YOUR_UPLOAD}?submission=0f8fad5b-d9cb-469f-a165-70867728950e`,
@@ -494,7 +494,7 @@ describe('the exclusions on perf-test (security-cdp)', () => {
     )
   })
 
-  it('leave "Check your upload" in the scan of compose.yml, whose API is a stub', () => {
+  it('leave "Check and submit" in the scan of compose.yml, whose API is a stub', () => {
     assert.equal(
       isExcludedFromScan(`${ORIGIN}${CHECK_YOUR_UPLOAD}`, ORIGIN, 'security'),
       false
