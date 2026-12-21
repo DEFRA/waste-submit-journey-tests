@@ -537,8 +537,9 @@ same policy and the same two scripts that raise alerts on 5xx responses and unex
 It runs only against the API in **its own Docker Compose stack**, started by the API repository's
 [ZAP API Scan workflow](https://github.com/DEFRA/waste-submit-reg-packaging-api/blob/main/.github/workflows/zap-api-scan.yml)
 from the commit it's testing, never a CDP environment: the full scan creates submissions and sends thousands of
-requests. `test/support/profile.js` refuses the profiles with `ENVIRONMENT` set, and any target that isn't a compose
-service name or localhost.
+requests. `test/support/profile.js` refuses the profiles with `ENVIRONMENT` set, and any address that isn't a
+compose service name or localhost: the one ZAP scans (`ZAP_API_TARGET`) and the ones the setup writes through
+(`API_URL`, `S3_URL`).
 
 | When                                                   | Profile                | Scan               |
 | ------------------------------------------------------ | ---------------------- | ------------------ |

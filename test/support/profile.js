@@ -96,24 +96,27 @@ export function checkActiveScanTarget(profile, baseURL) {
   }
 }
 
-// The API scan may only reach the API in a Docker Compose stack: a compose service name (no dots) or this machine, over
-// https (the TLS proxy in front of the API, as CDP serves it) or http. Anything with a dot in its host is somewhere else
-// (a CDP environment, the internet), so it's refused rather than scanned.
-export function checkApiScanTarget(target) {
-  if (!target) {
-    throw new Error(
-      'Set ZAP_API_TARGET to the API as ZAP reaches it on the compose network, such as https://api-tls:8443'
-    )
-  }
-  const { protocol, hostname } = new URL(target)
-  const local =
-    hostname === 'localhost' ||
-    hostname === '127.0.0.1' ||
-    !hostname.includes('.')
-  if (!['https:', 'http:'].includes(protocol) || !local) {
-    throw new Error(
-      `The API scan only reaches the API in its compose stack (a service name such as https://api-tls:8443), not ${target}`
-    )
+// The API scan, and the setup that writes its data, may only reach the API's Docker Compose stack: a compose service name
+// (no dots) or this machine, over https (the TLS proxy in front of the API, as CDP serves it) or http. Anything with a dot
+// in its host is somewhere else (a CDP environment, the internet), so it's refused. addresses names each one the run
+// uses: ZAP_API_TARGET (how ZAP reaches the API), API_URL and S3_URL (how the setup does).
+export function checkApiScanAddresses(addresses) {
+  for (const [name, url] of Object.entries(addresses)) {
+    if (!url) {
+      throw new Error(
+        `Set ${name} to its address in the API's compose stack (the README, API scan)`
+      )
+    }
+    const { protocol, hostname } = new URL(url)
+    const local =
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      !hostname.includes('.')
+    if (!['https:', 'http:'].includes(protocol) || !local) {
+      throw new Error(
+        `The API scan only reaches the API's compose stack (a service name such as https://api-tls:8443, or localhost), but ${name} is ${url}`
+      )
+    }
   }
 }
 

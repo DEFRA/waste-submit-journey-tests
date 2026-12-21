@@ -4,7 +4,7 @@ import { describe, it } from 'node:test'
 import {
   activeScanThreads,
   checkActiveScanTarget,
-  checkApiScanTarget,
+  checkApiScanAddresses,
   DEFAULT_ACTIVE_SCAN_THREADS,
   runsActiveScan,
   runsApi,
@@ -252,16 +252,27 @@ describe('the API scan profiles', () => {
   })
 })
 
-describe('checkApiScanTarget', () => {
-  it('lets the scan reach the API on a compose network or this machine, over HTTPS or HTTP', () => {
+describe('checkApiScanAddresses', () => {
+  const compose = {
+    ZAP_API_TARGET: 'https://api-tls:8443',
+    API_URL: 'http://localhost:8085/',
+    S3_URL: 'http://localhost:4566'
+  }
+
+  it('lets the scan and its setup reach the API stack on a compose network or this machine, over HTTPS or HTTP', () => {
     for (const url of [
       'https://api-tls:8443',
       'http://your-backend:8085',
       'http://waste-submit-reg-packaging-api:8085/',
-      'http://localhost:8085'
+      'http://localhost:8085',
+      'http://127.0.0.1:4566'
     ]) {
-      assert.doesNotThrow(() => checkApiScanTarget(url), url)
+      assert.doesNotThrow(
+        () => checkApiScanAddresses({ ...compose, ZAP_API_TARGET: url }),
+        url
+      )
     }
+    assert.doesNotThrow(() => checkApiScanAddresses(compose))
   })
 
   it('refuses any CDP address, prod included, and anything that is not http or https', () => {
@@ -273,11 +284,39 @@ describe('checkApiScanTarget', () => {
       'ftp://your-backend',
       'ws://api-tls:8443'
     ]) {
-      assert.throws(() => checkApiScanTarget(url), /API scan/, url)
+      assert.throws(
+        () => checkApiScanAddresses({ ...compose, ZAP_API_TARGET: url }),
+        /API scan/,
+        url
+      )
     }
   })
 
-  it('refuses no target at all', () => {
-    assert.throws(() => checkApiScanTarget(undefined), /ZAP_API_TARGET/)
+  it('checks the addresses the setup writes through, not only the one ZAP scans', () => {
+    const cdp =
+      'https://ephemeral-protected.api.perf-test.cdp-int.defra.cloud/waste-submit-reg-packaging-api'
+    assert.throws(
+      () => checkApiScanAddresses({ ...compose, API_URL: cdp }),
+      /API_URL is https:\/\/ephemeral-protected/
+    )
+    assert.throws(
+      () =>
+        checkApiScanAddresses({
+          ...compose,
+          S3_URL: 'https://s3.eu-west-2.amazonaws.com'
+        }),
+      /S3_URL is https:\/\/s3\.eu-west-2/
+    )
+  })
+
+  it('refuses an address that is not set, naming it', () => {
+    assert.throws(
+      () => checkApiScanAddresses({ ...compose, ZAP_API_TARGET: undefined }),
+      /Set ZAP_API_TARGET/
+    )
+    assert.throws(
+      () => checkApiScanAddresses({ ...compose, API_URL: '' }),
+      /Set API_URL/
+    )
   })
 })

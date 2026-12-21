@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test'
 import { apiAuthorization, apiBaseUrl } from '#support/api.js'
 import {
   activeScanThreads,
-  checkApiScanTarget,
+  checkApiScanAddresses,
   runsApiActiveScan,
   selectedProfile
 } from '#support/profile.js'
@@ -216,11 +216,15 @@ async function judgeAndSaveReport(zap, apiUrl, zapVersion, outcome) {
 }
 
 test(`ZAP ${activeScan ? 'passive and active' : 'passive'} scan of the API: no High or Medium risk alerts`, async () => {
-  checkApiScanTarget(target)
+  const apiUrl = apiBaseUrl()
+  checkApiScanAddresses({
+    ZAP_API_TARGET: target,
+    API_URL: apiUrl,
+    S3_URL
+  })
   test.setTimeout((ACTIVE_SCAN_TIME_LIMIT_MINUTES + 15) * 60_000)
 
   const zap = new Zap(process.env.ZAP_URL)
-  const apiUrl = apiBaseUrl()
   const authorization = apiAuthorization()
 
   const zapVersion = await zap.version()
