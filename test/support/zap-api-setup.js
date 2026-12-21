@@ -1,3 +1,5 @@
+import { PACKAGING_DATA_CSV } from './packaging-data-file.js'
+
 // Before ZAP scans waste-submit-reg-packaging-api (the api-security profile), the data its operations need, so ZAP's
 // requests reach the code behind each one rather than a 404: a packaging submission with a file uploaded and checked,
 // the file itself in the stack's S3 emulator, and a submitter with producer material totals for the year. Made through
@@ -22,11 +24,11 @@ const COMPLIANCE_SCHEME_ID = '33333333-3333-3333-3333-333333333333'
 const PACKAGING_YEAR = 2023
 
 // The uploaded file, as the CDP uploader would have stored it: a bucket and key in the S3 emulator, which the API reads
-// to give the producer their file back.
-const FILE = {
+// to check the file and give the producer it back. A file the API accepts, so the submit reaches its success path.
+const scanFile = {
   s3Bucket: 'zap-scan-packaging-files',
   filename: 'packaging.csv',
-  content: 'organisation_id,packaging_material\n100001,PL\n'
+  content: PACKAGING_DATA_CSV
 }
 
 const CALLBACK_PATH = /\/scan-result\/([^/?#]+)$/
@@ -232,7 +234,7 @@ async function setUpScanData({ apiUrl, s3Url, s3Region, authorization }) {
     token: callbackToken(started.callbackPath)
   }
 
-  const file = { ...FILE, s3Key: `zap-scan/${upload.fileId}.csv` }
+  const file = { ...scanFile, s3Key: `zap-scan/${upload.fileId}.csv` }
   const bucket = new URL(`${file.s3Bucket}`, `${s3Url.replace(/\/+$/, '')}/`)
   // 409: the bucket is there from an earlier run against the same stack.
   await call('create the S3 bucket', bucket, {
@@ -279,6 +281,7 @@ export {
   bucketConfiguration,
   callbackToken,
   prepareScanDocument,
+  scanFile,
   scanValues,
   setUpScanData
 }

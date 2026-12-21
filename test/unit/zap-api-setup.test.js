@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 
 import {
   bucketConfiguration,
+  scanFile,
   callbackToken,
   prepareScanDocument,
   scanValues
@@ -215,5 +216,29 @@ describe('bucketConfiguration', () => {
       () => bucketConfiguration('eu-west-2</LocationConstraint>'),
       /not an AWS region/
     )
+  })
+})
+
+describe('scanFile', () => {
+  it("is a file the API accepts: EPR's 15 columns, in order, and a row of data", () => {
+    const [header, row] = scanFile.content.split(/\r?\n/)
+    assert.deepEqual(header.split(','), [
+      'organisation_id',
+      'subsidiary_id',
+      'organisation_size',
+      'submission_period',
+      'packaging_activity',
+      'packaging_type',
+      'packaging_class',
+      'packaging_material',
+      'packaging_material_subtype',
+      'from_country',
+      'to_country',
+      'packaging_material_weight',
+      'packaging_material_units',
+      'transitional_packaging_units',
+      'ram_rag_rating'
+    ])
+    assert.ok(row, 'a row of data')
   })
 })
