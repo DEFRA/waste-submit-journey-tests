@@ -10,7 +10,7 @@ class ReportPackagingDataPage extends Page {
     return this.page.getByTestId('data-collection-periods')
   }
 
-  // The link's accessible name includes the period, eg. "Report now for January to June 2026 (H1)".
+  // The link's accessible name includes the period, eg. "Report now for January to June (H1) 2026".
   reportNowLink(period) {
     return this.periods.getByRole('link', { name: `Report now for ${period}` })
   }

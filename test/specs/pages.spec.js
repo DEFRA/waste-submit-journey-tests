@@ -18,7 +18,7 @@ import {
 
 // The check your upload page's address names the submission it is about.
 const CHECK_YOUR_UPLOAD_URL =
-  /\/report-packaging-data\/check-your-answers\?submission=[0-9a-f-]{36}$/
+  /\/report-packaging-data\/check-and-submit\?submission=[0-9a-f-]{36}$/
 
 // Every page and form a user can reach on the frontend, beyond the home page (home.spec.js). Besides checking each
 // works, they're what the security scan sees: ZAP only scans the pages the tests visit, and npm run test:security
@@ -205,7 +205,7 @@ test.describe('the pages a user can reach', () => {
       'Report packaging data'
     )
     await expect(
-      reportPackagingDataPage.reportNowLink('January to June 2026 (H1)')
+      reportPackagingDataPage.reportNowLink('January to June (H1) 2026')
     ).toBeVisible()
   })
 
@@ -215,13 +215,13 @@ test.describe('the pages a user can reach', () => {
 
     await reportPackagingDataPage.open()
     await reportPackagingDataPage
-      .reportNowLink('January to June 2026 (H1)')
+      .reportNowLink('January to June (H1) 2026')
       .click()
 
     await expect(page).toHaveURL(
       /\/report-packaging-data\/start\?period=2026-H1$/
     )
-    await expect(startPage.caption).toHaveText('January to June 2026 (H1)')
+    await expect(startPage.caption).toHaveText('January to June (H1) 2026')
   })
 
   test('the start page links to the guidance in new tabs', async ({ page }) => {
@@ -296,7 +296,7 @@ test.describe('the pages a user can reach', () => {
       /\/report-packaging-data\/packaging-report-upload\?period=2026-H1$/
     )
     await expect(uploadPage.pageHeading).toHaveText('Upload packaging data')
-    await expect(uploadPage.caption).toHaveText('January to June 2026 (H1)')
+    await expect(uploadPage.caption).toHaveText('January to June (H1) 2026')
     await expect(uploadPage.fileInput).toHaveAttribute('accept', '.csv')
     await expect(uploadPage.chooseFileButton).toBeVisible()
   })
@@ -315,7 +315,7 @@ test.describe('the pages a user can reach', () => {
       'Checking packaging data file'
     )
     await expect(page).toHaveURL(CHECK_YOUR_UPLOAD_URL, { timeout: 60_000 })
-    await expect(uploadPage.pageHeading).toHaveText('Check your upload')
+    await expect(uploadPage.pageHeading).toHaveText('Check and submit')
   })
 
   // SUB-450: the CDP uploader sends the browser back to the address the frontend gave it, which keeps lang=cy, so the
@@ -330,7 +330,7 @@ test.describe('the pages a user can reach', () => {
     await uploadPage.upload()
 
     await expect(page).toHaveURL(
-      /\/report-packaging-data\/check-your-answers\?submission=[0-9a-f-]{36}&lang=cy$/,
+      /\/report-packaging-data\/check-and-submit\?submission=[0-9a-f-]{36}&lang=cy$/,
       { timeout: 60_000 }
     )
     await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
@@ -359,16 +359,16 @@ test.describe('the pages a user can reach', () => {
     await signInAgainIfAsked(
       page,
       baseURL,
-      /\/report-packaging-data\/(checking-packaging-data-file\?|check-your-answers\?|packaging-report-upload\?period=2026-H1$)/
+      /\/report-packaging-data\/(checking-packaging-data-file\?|check-and-submit\?|packaging-report-upload\?period=2026-H1$)/
     )
 
     await expect(page).toHaveURL(
-      /\/report-packaging-data\/(check-your-answers\?submission=[0-9a-f-]{36}|packaging-report-upload\?period=2026-H1)$/,
+      /\/report-packaging-data\/(check-and-submit\?submission=[0-9a-f-]{36}|packaging-report-upload\?period=2026-H1)$/,
       { timeout: 60_000 }
     )
     await expect(
       page
-        .getByRole('heading', { name: 'Check your upload' })
+        .getByRole('heading', { name: 'Check and submit' })
         .or(
           uploadPage.errorSummaryLink.filter({ hasText: 'Select a CSV file' })
         )
@@ -428,7 +428,7 @@ test.describe('the pages a user can reach', () => {
     await expect(checkPage.errorSummaryLink).toHaveText(
       'Confirm that the data you are submitting is accurate'
     )
-    await expect(checkPage.pageHeading).toHaveText('Check your upload')
+    await expect(checkPage.pageHeading).toHaveText('Check and submit')
   })
 
   test.describe('submitting packaging data', () => {
@@ -451,7 +451,7 @@ test.describe('the pages a user can reach', () => {
         'Packaging report submitted'
       )
       await expect(submittedPage.panelBody).toHaveText(
-        'January to June 2026 (H1)'
+        'January to June (H1) 2026'
       )
       await expect(submittedPage.whatHappensNextHeading).toHaveText(
         'What happens next'
@@ -489,7 +489,7 @@ test.describe('the pages a user can reach', () => {
       await uploadPage.open({ lang: 'cy' })
       await uploadPage.upload()
       await expect(page).toHaveURL(
-        /\/report-packaging-data\/check-your-answers\?submission=[0-9a-f-]{36}&lang=cy$/,
+        /\/report-packaging-data\/check-and-submit\?submission=[0-9a-f-]{36}&lang=cy$/,
         { timeout: 60_000 }
       )
       await checkPage.submit()
