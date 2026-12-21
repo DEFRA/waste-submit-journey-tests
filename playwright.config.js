@@ -5,6 +5,7 @@ import {
   checkActiveScanTarget,
   runsActiveScan,
   runsApi,
+  runsApiScan,
   runsFrontend,
   scanTimeLimitMinutes,
   selectedProfile
@@ -135,6 +136,29 @@ const apiProjects = apiUrl
     ]
   : []
 
+// The API scan profiles (api-security, api-security-passive): ZAP's scan of the API in its own compose stack
+// (test/security/zap-api-scan.spec.js), and nothing else. No browser: the run-api-scan action sets the addresses.
+const apiScan = runsApiScan(profile)
+if (apiScan) {
+  const missing = ['ZAP_URL', 'ZAP_API_TARGET', 'API_URL'].filter(
+    (name) => !process.env[name]
+  )
+  if (missing.length) {
+    throw new Error(
+      `PROFILE=${profile} scans the API in its compose stack: set ${missing.join(', ')} (npm run test:security:api, or the README, API scan)`
+    )
+  }
+}
+const apiScanProjects = apiScan
+  ? [
+      {
+        name: 'zap-api-scan',
+        testDir: './test/security',
+        testMatch: 'zap-api-scan.spec.js'
+      }
+    ]
+  : []
+
 // B2C stub mode (compose.b2c-stub.yml): the frontend sends the browser to the stub by its compose service name. Through
 // ZAP, ZAP resolves it in compose's network; without ZAP, the browser on this machine maps it to 127.0.0.1, where the
 // stub's port is published. A real tenant needs neither.
@@ -183,5 +207,5 @@ export default defineConfig({
   },
   // The device settings live on the project, not the top-level `use`: the BrowserStack run
   // (playwright.compatibility.config.js) keeps `use` but replaces the projects with its real browsers.
-  projects: [...frontendProjects, ...apiProjects]
+  projects: [...frontendProjects, ...apiProjects, ...apiScanProjects]
 })

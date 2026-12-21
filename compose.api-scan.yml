@@ -1,0 +1,40 @@
+# OWASP ZAP for the scan of waste-submit-reg-packaging-api (PROFILE=api-security, test/security/zap-api-scan.spec.js),
+# on its own: not with compose.yml, which is the frontend's stack. The API runs in its own repository's compose stack
+# (compose.yml and compose.zap.yml there); ZAP joins that stack's network, so it reaches the API by its service name
+# (ZAP_API_TARGET, https://api-tls:8443, the stack's TLS proxy in front of the API). The run-api-scan action starts both.
+#
+#   mkdir -p zap-api-work
+#   API_NETWORK=waste-submit-reg-packaging-api_cdp-tenant docker compose -f compose.api-scan.yml up -d --wait
+#
+# Create zap-api-work first: Docker would create it owned by root, and the tests write the scan's copy of the OpenAPI
+# document there for ZAP to read (/zap/wrk).
+name: waste-submit-api-scan
+
+services:
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:2.17.0
+    # Only on 127.0.0.1, and on the same port as inside: ZAP takes a request for any other host and port as one to pass
+    # on, not as a call to its API.
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - ./zap-api-work:/zap/wrk:ro
+    # The API-Minimal policy has no browser-driven rule, so far less than the frontend scan's 7g.
+    mem_limit: 4g
+    command: >-
+      zap.sh -daemon -silent -host 0.0.0.0 -port 8080
+      -config api.disablekey=true
+      -config api.addrs.addr.name=.*
+      -config api.addrs.addr.regex=true
+    healthcheck:
+      test: ['CMD', 'curl', '-sf', 'http://localhost:8080/JSON/core/view/version/']
+      interval: 5s
+      start_period: 10s
+      retries: 24
+    networks:
+      - api
+
+networks:
+  api:
+    name: ${API_NETWORK:?Set API_NETWORK to the API stack's Docker network, such as waste-submit-reg-packaging-api_cdp-tenant}
+    external: true

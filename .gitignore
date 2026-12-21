@@ -18,6 +18,7 @@ playwright-browserstack-sdk.config.temp.json
 log/
 local.log
 zap-report/
+zap-api-work/
 # the signed-in browser's cookies, saved by test/auth/sign-in.setup.js
 playwright/.auth/
 .env

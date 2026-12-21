@@ -1,0 +1,130 @@
+name: ZAP scan of waste-submit-reg-packaging-api
+description: Scans waste-submit-reg-packaging-api's v1 OpenAPI document with OWASP ZAP, passive or passive and active, against the API in its own Docker Compose stack, which the caller has started. Fails on any High or Medium alert not in test/support/zap-api-accepted-alerts.js, on a v1 operation that got no response other than 401, and on a run with no 2xx. Keeps ZAP's HTML report and zap-alerts.json as an artifact, pass or fail.
+
+# Used from waste-submit-reg-packaging-api's ZAP API scan workflow, after it has built its branch and started compose.yml
+# with compose.zap.yml (the README, API scan):
+#
+#   - uses: DEFRA/waste-submit-journey-tests/run-api-scan@<release tag>
+#     with:
+#       profile: api-security
+#       api-client-id: ZapScanner
+#       api-client-secret: zap-scanner-pwd
+#
+# The tests run from this action's own copy of this repository, at the ref the caller names, never from the caller's
+# workspace: the caller's checkout, and the stack started from it, are left alone. So a pinned tag runs that tag's tests.
+
+inputs:
+  profile:
+    description: api-security-passive (pull requests) is ZAP's passive scan of every v1 operation; api-security (nightly and by hand) adds ZAP's active scan with the API-Minimal policy, up to 30 minutes.
+    required: true
+  api-client-id:
+    description: The API key client the scan uses, defined only in the caller's compose stack (compose.zap.yml), with the read and write scopes. Synthetic; never a CDP client.
+    required: true
+  api-client-secret:
+    description: That client's secret, as compose.zap.yml sets it. Synthetic; never a CDP client's secret.
+    required: true
+  api-network:
+    description: The Docker network of the caller's compose stack, which ZAP joins to reach the API.
+    required: false
+    default: waste-submit-reg-packaging-api_cdp-tenant
+  zap-api-target:
+    description: The API as ZAP reaches it on that network, over HTTPS as CDP serves it (compose.zap.yml's TLS proxy). Only a compose service name or localhost is allowed (test/support/profile.js, checkApiScanTarget).
+    required: false
+    default: https://api-tls:8443
+  api-url:
+    description: The API as the runner reaches it (the port compose.yml publishes), for the setup and the OpenAPI document.
+    required: false
+    default: http://localhost:8085
+  s3-url:
+    description: The S3 emulator as the runner reaches it, where the setup puts the synthetic uploaded file.
+    required: false
+    default: http://localhost:4566
+
+runs:
+  using: composite
+  steps:
+    - name: Check the profile
+      shell: bash
+      env:
+        PROFILE: ${{ inputs.profile }}
+      run: |
+        case "$PROFILE" in
+          api-security|api-security-passive) ;;
+          *) echo "::error::Unknown profile '$PROFILE'. Use api-security-passive (passive only) or api-security (passive and active)."; exit 1 ;;
+        esac
+
+    # This repository's root in the action's own copy, as an absolute path: upload-artifact refuses a path with '..' in
+    # it, such as github.action_path/..
+    - name: Find the journey tests
+      id: repo
+      shell: bash
+      run: echo "root=$(cd "$GITHUB_ACTION_PATH/.." && pwd)" >> "$GITHUB_OUTPUT"
+
+    # No npm cache: setup-node only hashes files in the caller's workspace, and this copy is outside it. Without a
+    # browser to install, npm ci takes little time.
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: ${{ steps.repo.outputs.root }}/.nvmrc
+
+    # No browser: the API scan doesn't use one.
+    - name: Set up the tests
+      shell: bash
+      working-directory: ${{ steps.repo.outputs.root }}
+      run: npm ci
+
+    # Its own compose project, joined to the caller's network. zap-api-work first, so it isn't made by Docker as root.
+    - name: Start OWASP ZAP on the API's network
+      shell: bash
+      working-directory: ${{ steps.repo.outputs.root }}
+      env:
+        API_NETWORK: ${{ inputs.api-network }}
+        # Its own project, whatever the caller's COMPOSE_PROJECT_NAME, which would otherwise put ZAP in the API's.
+        COMPOSE_PROJECT_NAME: waste-submit-api-scan
+        COMPOSE_FILE: compose.api-scan.yml
+      run: |
+        mkdir -p zap-api-work
+        docker compose -f compose.api-scan.yml up --wait --wait-timeout 180 -d --quiet-pull
+
+    - name: Run the scan
+      shell: bash
+      working-directory: ${{ steps.repo.outputs.root }}
+      env:
+        PROFILE: ${{ inputs.profile }}
+        ZAP_URL: http://localhost:8080
+        ZAP_API_TARGET: ${{ inputs.zap-api-target }}
+        API_URL: ${{ inputs.api-url }}
+        S3_URL: ${{ inputs.s3-url }}
+        API_CLIENT_ID: ${{ inputs.api-client-id }}
+        API_CLIENT_SECRET: ${{ inputs.api-client-secret }}
+      run: npm run test:security:api
+
+    - name: Save ZAP's log
+      if: always()
+      shell: bash
+      working-directory: ${{ steps.repo.outputs.root }}
+      env:
+        API_NETWORK: ${{ inputs.api-network }}
+        # Its own project, whatever the caller's COMPOSE_PROJECT_NAME, which would otherwise put ZAP in the API's.
+        COMPOSE_PROJECT_NAME: waste-submit-api-scan
+        COMPOSE_FILE: compose.api-scan.yml
+      run: |
+        mkdir -p zap-report
+        docker compose -f compose.api-scan.yml logs --no-color > zap-report/zap.log 2>&1 || true
+
+    - name: Upload the ZAP report
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: zap-api-report-${{ inputs.profile }}
+        path: ${{ steps.repo.outputs.root }}/zap-report/
+
+    - name: Stop ZAP
+      if: always()
+      shell: bash
+      working-directory: ${{ steps.repo.outputs.root }}
+      env:
+        API_NETWORK: ${{ inputs.api-network }}
+        # Its own project, whatever the caller's COMPOSE_PROJECT_NAME, which would otherwise put ZAP in the API's.
+        COMPOSE_PROJECT_NAME: waste-submit-api-scan
+        COMPOSE_FILE: compose.api-scan.yml
+      run: docker compose -f compose.api-scan.yml down || true

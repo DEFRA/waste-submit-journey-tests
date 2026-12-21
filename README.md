@@ -145,28 +145,32 @@ sets `RESULTS_OUTPUT_S3_PATH`.
 The suite holds two kinds of test: the frontend journeys (browser, sign-in, security scan) and the
 [API checks](#api-checks). The `PROFILE` environment variable chooses what a run does:
 
-| `PROFILE`       | Runs                                                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------ |
-| not set         | Everything: the frontend journeys, and the API checks where there is an API to call                          |
-| `frontend`      | The frontend journeys only, through OWASP ZAP where there is one                                             |
-| `api`           | The API checks only: no browser, no sign-in, no ZAP. Fails if there is no API to call                        |
-| `accessibility` | The `@accessibility` tests only ([Accessibility](#accessibility))                                            |
-| `compatibility` | The `@compat` tests on BrowserStack ([Cross-browser](#cross-browser-browserstack))                           |
-| `security`      | The frontend journeys through ZAP, then ZAP's [active scan](#active-scan). Not on CDP                        |
-| `security-cdp`  | The same, from the CDP Portal against perf-test only ([Active scan of perf-test](#active-scan-of-perf-test)) |
+| `PROFILE`              | Runs                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| not set                | Everything: the frontend journeys, and the API checks where there is an API to call                          |
+| `frontend`             | The frontend journeys only, through OWASP ZAP where there is one                                             |
+| `api`                  | The API checks only: no browser, no sign-in, no ZAP. Fails if there is no API to call                        |
+| `accessibility`        | The `@accessibility` tests only ([Accessibility](#accessibility))                                            |
+| `compatibility`        | The `@compat` tests on BrowserStack ([Cross-browser](#cross-browser-browserstack))                           |
+| `security`             | The frontend journeys through ZAP, then ZAP's [active scan](#active-scan). Not on CDP                        |
+| `security-cdp`         | The same, from the CDP Portal against perf-test only ([Active scan of perf-test](#active-scan-of-perf-test)) |
+| `api-security`         | ZAP's [API scan](#api-scan), passive and active, against the API in its own compose stack. Not on CDP        |
+| `api-security-passive` | The same, passive only                                                                                       |
 
 Any other value fails the run, so a typo can't quietly run everything.
 
 Who sets it:
 
-| Run                                                            | Profile        | Set by                                                                                 |
-| -------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------- |
-| Pull request on `waste-submit-reg-packaging-fe`                | `frontend`     | The `profile` input of the `run-journey-tests` action                                  |
-| After a deployment of `waste-submit-reg-packaging-fe`          | `frontend`     | The Profile field of the test run in the CDP Portal                                    |
-| After a deployment of `waste-submit-reg-packaging-api`         | `api`          | The Profile field of the test run in the CDP Portal                                    |
-| Weekday nights on `main`, and by hand on any branch, on GitHub | `security`     | `.github/workflows/security-scan.yml` here, or the frontend's own one for its branches |
-| By hand, from the Portal, against perf-test only               | `security-cdp` | The Portal's Profile field ([Active scan of perf-test](#active-scan-of-perf-test))     |
-| By hand, from the Portal or your machine                       | any            | The Portal's Profile field, or `PROFILE=api npm test`                                  |
+| Run                                                            | Profile                | Set by                                                                                 |
+| -------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------- |
+| Pull request on `waste-submit-reg-packaging-fe`                | `frontend`             | The `profile` input of the `run-journey-tests` action                                  |
+| After a deployment of `waste-submit-reg-packaging-fe`          | `frontend`             | The Profile field of the test run in the CDP Portal                                    |
+| After a deployment of `waste-submit-reg-packaging-api`         | `api`                  | The Profile field of the test run in the CDP Portal                                    |
+| Weekday nights on `main`, and by hand on any branch, on GitHub | `security`             | `.github/workflows/security-scan.yml` here, or the frontend's own one for its branches |
+| By hand, from the Portal, against perf-test only               | `security-cdp`         | The Portal's Profile field ([Active scan of perf-test](#active-scan-of-perf-test))     |
+| Pull request on `waste-submit-reg-packaging-api`               | `api-security-passive` | The `profile` input of the `run-api-scan` action ([API scan](#api-scan))               |
+| Nightly on the API's `main`, and by hand on any API branch     | `api-security`         | The `profile` input of the `run-api-scan` action ([API scan](#api-scan))               |
+| By hand, from the Portal or your machine                       | any                    | The Portal's Profile field, or `PROFILE=api npm test`                                  |
 
 `npm run test:frontend` and `npm run test:api` set it for you. `playwright.config.js` reads it
 (`test/support/profile.js`) to choose the Playwright projects; `entrypoint.sh` reads it to decide whether to start ZAP.
@@ -520,11 +524,89 @@ Before you run it:
 Alerts are judged as in the other runs, with the same accepted-alerts file. The ZAP report and `zap-alerts.json` are
 attached to the run's Allure report.
 
+### API scan
+
+ZAP's scan of `waste-submit-reg-packaging-api` (SUB-485). The frontend's scan can't see the API: the frontend calls it
+from its server, so those calls never pass through ZAP. This one scans the API's
+[v1 OpenAPI document](https://github.com/DEFRA/waste-submit-reg-packaging-api#the-openapi-contract-for-frontends)
+directly: ZAP sends a request to each published operation, its passive scan checks every answer, and in `api-security`
+its active scan then attacks each operation with the `API-Minimal` policy, as ZAP's packaged API scan does. ZAP's
+packaged scan (`zap-api-scan.py`) isn't used: ZAP is driven through its REST API (`test/support/zap.js`), with the
+same policy and the same two scripts that raise alerts on 5xx responses and unexpected content types.
+
+It runs only against the API in **its own Docker Compose stack**, started by the API repository's
+[ZAP API Scan workflow](https://github.com/DEFRA/waste-submit-reg-packaging-api/blob/main/.github/workflows/zap-api-scan.yml)
+from the commit it's testing, never a CDP environment: the full scan creates submissions and sends thousands of
+requests. `test/support/profile.js` refuses the profiles with `ENVIRONMENT` set, and any address that isn't a
+compose service name or localhost: the one ZAP scans (`ZAP_API_TARGET`) and the ones the setup writes through
+(`API_URL`, `S3_URL`).
+
+| When                                                   | Profile                | Scan               |
+| ------------------------------------------------------ | ---------------------- | ------------------ |
+| Every pull request to the API's `main`                 | `api-security-passive` | Passive            |
+| Nightly on the API's `main`, and by hand on any branch | `api-security`         | Passive and active |
+
+`test/security/zap-api-scan.spec.js` does it in one test:
+
+1. **Setup** (`test/support/zap-api-setup.js`): makes the data the operations need, through the API as the frontend and
+   the CDP uploader would: a packaging submission with a synthetic file uploaded, stored in the stack's S3 emulator and
+   checked, and a submitter with 2023 producer material totals (waste-submit-stubs' fixture year). Then writes a copy of
+   the API's OpenAPI document with those ids, the callback token and the `X-User-*` headers as the examples ZAP's import
+   uses, so ZAP's requests reach the code behind each operation rather than a 404.
+2. **Scan:** imports that copy, with the API key on every request (a ZAP replacer rule) and ZAP's response timeout
+   raised from 20 to 120 seconds. In `api-security`, then the active scan, up to 30 minutes.
+3. **Judge**, pass or fail saving `zap-report/` (`zap-report.html`, `zap-alerts.json`):
+   - any **High** or **Medium** alert not in `test/support/zap-api-accepted-alerts.js` fails, naming its rule, risk and
+     URLs. That file is the API's, apart from the frontend's `zap-accepted-alerts.js`, and works the same way: an entry
+     limited to some URLs still fails on any other URL.
+   - every operation in the v1 document must get a response other than 401, and the run at least one 2xx
+     (`test/support/zap-api.js`), so a scan that didn't authenticate, or never reached an operation, can't pass with no
+     alerts. `zap-alerts.json` has each operation's requests by status under `coverage`.
+
+The API repository's workflow calls it as an action, pinned to a release of this repository; the action runs its own
+copy of these tests at that release, so the API's checkout is left alone:
+
+```yaml
+- uses: DEFRA/waste-submit-journey-tests/run-api-scan@<release tag>
+  with:
+    profile: api-security
+    api-client-id: ZapScanner # compose.zap.yml's client: synthetic, only in that stack
+    api-client-secret: zap-scanner-pwd
+```
+
+It starts ZAP from `compose.api-scan.yml` on the API stack's Docker network, and uploads the report as
+`zap-api-report-<profile>`. ZAP reaches the API over HTTPS, through the TLS proxy the API's `compose.zap.yml` puts in
+front of it (`ZAP_API_TARGET`, `https://api-tls:8443`), as CDP serves the API over HTTPS; every URL in the report uses
+it. Over plain HTTP, ZAP raises the API key (HTTP Basic) as a High alert, "Authentication Credentials Captured" (10105),
+which only the compose stack would cause. The setup reaches the API on the port compose publishes (`API_URL`,
+`http://localhost:8085`).
+
+#### Running the API scan locally
+
+In a clone of `waste-submit-reg-packaging-api`, start its stack:
+
+```bash
+docker compose -f compose.yml -f compose.zap.yml up --build --wait -d
+```
+
+Then here:
+
+```bash
+mkdir -p zap-api-work
+API_NETWORK=waste-submit-reg-packaging-api_cdp-tenant docker compose -f compose.api-scan.yml up -d --wait
+API_CLIENT_ID=ZapScanner API_CLIENT_SECRET=zap-scanner-pwd npm run test:security:api
+```
+
+`PROFILE=api-security-passive` in front of the last command runs the passive scan alone. ZAP reads the scan's copy of
+the document from `zap-api-work/`, which it mounts when it starts: don't delete the folder while ZAP is running.
+Each run uses up one of the stack's submission periods (ZAP's import submits the setup's submission); after a few runs
+the setup says so, and `docker compose -f compose.yml -f compose.zap.yml down -v` in the API's clone starts it afresh.
+
 ### What it doesn't cover
 
 - **Active scanning of dev, test or prod:** it would change data that other teams test with, or real data. The
   [active scan](#active-scan) runs against `compose.yml`, or perf-test by hand.
-- **The API, the CDP uploader and B2C themselves:** their own tickets and teams test them (the API under SUB-485).
+- **The CDP uploader and B2C themselves:** their own teams test them. The API has its own [API scan](#api-scan).
 - **Authorisation:** whether one organisation's user can reach another's data. ZAP can't find that; it needs scripted
   tests.
 - **Pages the journey tests don't reach.** Alerts for B2C's own sign-in pages are left out with the other hosts'.

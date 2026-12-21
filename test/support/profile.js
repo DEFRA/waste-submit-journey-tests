@@ -8,6 +8,10 @@
 //   security       the frontend journeys through ZAP, then ZAP's active scan of the frontend (test/support/zap-active.js),
 //                  signed in. Only against the frontend in compose.yml, never a CDP environment
 //   security-cdp   the same, from the CDP Portal, against perf-test only
+//   api-security   ZAP's scan of waste-submit-reg-packaging-api's v1 OpenAPI document, passive and active
+//                  (test/security/zap-api-scan.spec.js). Only against the API in its own Docker Compose stack, never
+//                  a CDP environment: the run-api-scan action, from the API repository's workflow
+//   api-security-passive  the same, passive only, for the API's pull requests
 
 import { COMPOSE_FRONTEND_URL, cdpFrontendUrl } from './frontend-url.js'
 
@@ -20,8 +24,12 @@ const PROFILES = [
   'accessibility',
   'compatibility',
   'security',
-  'security-cdp'
+  'security-cdp',
+  'api-security',
+  'api-security-passive'
 ]
+
+const API_SCAN_PROFILES = ['api-security', 'api-security-passive']
 
 // The one CDP environment the active scan may attack (security-cdp). It sends thousands of requests and leaves what
 // they submit behind, so never dev or test, which other teams test in, and never prod.
@@ -41,6 +49,12 @@ export function selectedProfile(env = process.env) {
       `The security profile runs ZAP's active scan against compose.yml, never a CDP environment (ENVIRONMENT=${env.ENVIRONMENT}). Run it on GitHub (the security-scan workflow), or use PROFILE=security-cdp against ${ACTIVE_SCAN_ENVIRONMENT}`
     )
   }
+  // The API scan creates submissions and, in the full scan, sends thousands of attack requests that write to the API.
+  if (API_SCAN_PROFILES.includes(profile) && env.ENVIRONMENT) {
+    throw new Error(
+      `The ${profile} profile scans the API in its own Docker Compose stack, never a CDP environment (ENVIRONMENT=${env.ENVIRONMENT}). Run it from the API repository's ZAP API scan workflow, or locally (the README, API scan)`
+    )
+  }
   if (
     profile === 'security-cdp' &&
     env.ENVIRONMENT !== ACTIVE_SCAN_ENVIRONMENT
@@ -52,7 +66,12 @@ export function selectedProfile(env = process.env) {
   return profile
 }
 
-export const runsFrontend = (profile) => profile !== 'api'
+export const runsApiScan = (profile) => API_SCAN_PROFILES.includes(profile)
+
+export const runsApiActiveScan = (profile) => profile === 'api-security'
+
+export const runsFrontend = (profile) =>
+  profile !== 'api' && !runsApiScan(profile)
 
 export const runsApi = (profile) =>
   profile === DEFAULT_PROFILE || profile === 'api'
@@ -74,6 +93,30 @@ export function checkActiveScanTarget(profile, baseURL) {
     throw new Error(
       `PROFILE=${profile} runs ZAP's active scan only against ${allowed}, not ${baseURL}. Leave FRONTEND_URL unset`
     )
+  }
+}
+
+// The API scan, and the setup that writes its data, may only reach the API's Docker Compose stack: a compose service name
+// (no dots) or this machine, over https (the TLS proxy in front of the API, as CDP serves it) or http. Anything with a dot
+// in its host is somewhere else (a CDP environment, the internet), so it's refused. addresses names each one the run
+// uses: ZAP_API_TARGET (how ZAP reaches the API), API_URL and S3_URL (how the setup does).
+export function checkApiScanAddresses(addresses) {
+  for (const [name, url] of Object.entries(addresses)) {
+    if (!url) {
+      throw new Error(
+        `Set ${name} to its address in the API's compose stack (the README, API scan)`
+      )
+    }
+    const { protocol, hostname } = new URL(url)
+    const local =
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      !hostname.includes('.')
+    if (!['https:', 'http:'].includes(protocol) || !local) {
+      throw new Error(
+        `The API scan only reaches the API's compose stack (a service name such as https://api-tls:8443, or localhost), but ${name} is ${url}`
+      )
+    }
   }
 }
 
