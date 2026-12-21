@@ -6,7 +6,8 @@ import {
   scanFile,
   callbackToken,
   prepareScanDocument,
-  scanValues
+  scanValues,
+  waitForFileCheck
 } from '../support/zap-api-setup.js'
 
 const DOCUMENT = {
@@ -240,5 +241,56 @@ describe('scanFile', () => {
       'ram_rag_rating'
     ])
     assert.ok(row, 'a row of data')
+  })
+})
+
+describe('waitForFileCheck', () => {
+  // A clock that moves only when the wait sleeps, and a reader that gives each step in turn.
+  function fakes(steps) {
+    let time = 0
+    const sleeps = []
+    return {
+      readNextStep: async () => steps.shift(),
+      clock: {
+        now: () => time,
+        sleep: async (ms) => {
+          sleeps.push(ms)
+          time += ms
+        }
+      },
+      sleeps
+    }
+  }
+
+  it('goes on at once when the file has already been checked, as when the API checks it in the callback', async () => {
+    const { readNextStep, clock, sleeps } = fakes(['SubmitToRegulator'])
+    await waitForFileCheck(readNextStep, clock)
+    assert.deepEqual(sleeps, [])
+  })
+
+  it('waits while the file is being checked, as when a background worker checks it', async () => {
+    const { readNextStep, clock, sleeps } = fakes([
+      'AwaitFileCheck',
+      'AwaitFileCheck',
+      'SubmitToRegulator'
+    ])
+    await waitForFileCheck(readNextStep, clock)
+    assert.equal(sleeps.length, 2)
+  })
+
+  it('fails when the checked file cannot be submitted, naming the step', async () => {
+    const { readNextStep, clock } = fakes(['AwaitFileCheck', 'FixErrors'])
+    await assert.rejects(
+      waitForFileCheck(readNextStep, clock),
+      /next step is FixErrors, not SubmitToRegulator/
+    )
+  })
+
+  it('fails when the file is still being checked once the time is up', async () => {
+    const { readNextStep, clock } = fakes(Array(1000).fill('AwaitFileCheck'))
+    await assert.rejects(
+      waitForFileCheck(readNextStep, { ...clock, timeoutMs: 30_000 }),
+      /hadn't checked the scan's file after 30 seconds/
+    )
   })
 })

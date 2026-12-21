@@ -162,6 +162,37 @@ function bucketConfiguration(region) {
   return `<CreateBucketConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><LocationConstraint>${region}</LocationConstraint></CreateBucketConfiguration>`
 }
 
+// Waits until the API has checked the scan's file, and fails unless the submission can then be submitted, so the scan's
+// submit reaches its success path rather than a 409 the coverage check would let through. readNextStep reads the
+// submission's nextStep. The API may check the file in the uploader's callback or later, in a background worker: until
+// it has, the next step is AwaitFileCheck. The worker gives a file up after a few seconds, so 30 is plenty.
+async function waitForFileCheck(
+  readNextStep,
+  {
+    timeoutMs = 30_000,
+    intervalMs = 500,
+    now = Date.now,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  } = {}
+) {
+  const deadline = now() + timeoutMs
+  let nextStep = await readNextStep()
+  while (nextStep === 'AwaitFileCheck' && now() < deadline) {
+    await sleep(intervalMs)
+    nextStep = await readNextStep()
+  }
+  if (nextStep === 'AwaitFileCheck') {
+    throw new Error(
+      `ZAP scan setup: the API hadn't checked the scan's file after ${timeoutMs / 1000} seconds (next step still AwaitFileCheck)`
+    )
+  }
+  if (nextStep !== 'SubmitToRegulator') {
+    throw new Error(
+      `ZAP scan setup: the API checked the scan's file and the next step is ${nextStep}, not SubmitToRegulator, so the scan couldn't reach the submit's success path`
+    )
+  }
+}
+
 // Makes the data and gives the values for prepareScanDocument. apiUrl and s3Url are as the runner reaches them (the
 // ports compose.yml publishes), not as ZAP does on the compose network. s3Region is the emulator's (FLOCI_DEFAULT_REGION
 // in the API's compose.yml).
@@ -266,6 +297,16 @@ async function setUpScanData({ apiUrl, s3Url, s3Region, authorization }) {
       body: uploaderReport(file)
     }
   )
+  await waitForFileCheck(async () => {
+    const submission = await (
+      await call(
+        'read the submission',
+        api(`/packaging/submissions/${upload.packagingSubmissionId}`),
+        { headers: producer }
+      )
+    ).json()
+    return submission.nextStep
+  })
 
   return scanValues({
     user: USER,
@@ -283,5 +324,6 @@ export {
   prepareScanDocument,
   scanFile,
   scanValues,
-  setUpScanData
+  setUpScanData,
+  waitForFileCheck
 }
