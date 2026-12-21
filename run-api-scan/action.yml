@@ -53,18 +53,18 @@ runs:
           *) echo "::error::Unknown profile '$PROFILE'. Use api-security-passive (passive only) or api-security (passive and active)."; exit 1 ;;
         esac
 
-    # This repository's root in the action's own copy, as an absolute path: setup-node and upload-artifact refuse a path
-    # with '..' in it, such as github.action_path/..
+    # This repository's root in the action's own copy, as an absolute path: upload-artifact refuses a path with '..' in
+    # it, such as github.action_path/..
     - name: Find the journey tests
       id: repo
       shell: bash
       run: echo "root=$(cd "$GITHUB_ACTION_PATH/.." && pwd)" >> "$GITHUB_OUTPUT"
 
+    # No npm cache: setup-node only hashes files in the caller's workspace, and this copy is outside it. Without a
+    # browser to install, npm ci takes little time.
     - uses: actions/setup-node@v7
       with:
         node-version-file: ${{ steps.repo.outputs.root }}/.nvmrc
-        cache: npm
-        cache-dependency-path: ${{ steps.repo.outputs.root }}/package-lock.json
 
     # No browser: the API scan doesn't use one.
     - name: Set up the tests
