@@ -1,15 +1,15 @@
 import { Page } from '#page-objects/page.js'
 
-// A packaging data file: the header row and one row. What is in it doesn't matter to these tests: the file is
-// uploaded, not validated.
+// A packaging data file: the header row and one row. The header is the 15 columns of EPR's packaging data file, in
+// its order: the backend refuses a file whose header is anything else. The row's values aren't checked yet.
 const PACKAGING_DATA_FILE = {
   name: 'journey-test-packaging-data.csv',
   mimeType: 'text/csv',
   buffer: Buffer.from(
     'organisation_id,subsidiary_id,organisation_size,submission_period,packaging_activity,packaging_type,' +
       'packaging_class,packaging_material,packaging_material_subtype,from_country,to_country,' +
-      'packaging_material_weight,packaging_material_units\r\n' +
-      '100001,,L,2026-H1,SO,HH,P1,PL,,,,1000,\r\n'
+      'packaging_material_weight,packaging_material_units,transitional_packaging_units,ram_rag_rating\r\n' +
+      '100001,,L,2026-H1,SO,HH,P1,PL,,,,1000,,,\r\n'
   )
 }
 
