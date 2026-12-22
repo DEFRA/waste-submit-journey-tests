@@ -43,6 +43,7 @@ const SIGNED_IN_PAGES = [
   '/report-packaging-data/start?period=2026-H1',
   '/report-packaging-data/packaging-report-upload?period=2026-H1',
   '/report-packaging-data/checking-packaging-data-file',
+  '/report-packaging-data/check-packaging-data-error',
   '/report-packaging-data/check-and-submit',
   '/report-packaging-data/uploaded-file',
   '/report-packaging-data/upload-success'

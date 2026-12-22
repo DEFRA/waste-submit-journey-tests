@@ -1,12 +1,5 @@
 import { Page } from '#page-objects/page.js'
-import { PACKAGING_DATA_CSV } from '#support/packaging-data-file.js'
-
-// The file the upload journeys send (test/support/packaging-data-file.js).
-const PACKAGING_DATA_FILE = {
-  name: 'journey-test-packaging-data.csv',
-  mimeType: 'text/csv',
-  buffer: Buffer.from(PACKAGING_DATA_CSV)
-}
+import { PACKAGING_DATA_FILE } from '#support/packaging-data-file.js'
 
 // Where a producer chooses their packaging data file for one data collection period and uploads it (SUB-432). The
 // form posts the file to the CDP uploader, which sends the browser on to the "checking" page while it scans the

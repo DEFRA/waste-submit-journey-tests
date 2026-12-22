@@ -360,8 +360,8 @@ journey tests, both in `test/security/`:
 
 ZAP only sees the pages the tests reach. `test/specs/pages.spec.js` goes to every page and form the frontend has
 (about, cookies, saving cookie settings, the banner's accept and reject, page not found, and the report packaging
-data journey: the periods, the start page in English and Welsh, the upload page, and a file uploaded, checked and
-downloaded from check your upload, then submitted), so the security run covers
+data journey: the periods, the start page in English and Welsh, the upload page, files that fail validation, and a file
+uploaded, checked and downloaded from check your upload, then submitted), so the security run covers
 them without the `@accessibility` tests. **When the frontend gets a new page or form, add a test for it there**, or
 ZAP never scans it.
 
@@ -796,13 +796,17 @@ backend is healthy, and that the 2026 H1 data period is open, on any day.
 
 The CDP uploader, which a packaging file is uploaded through, is a stub there too. `docker/https-proxy/Caddyfile`
 sends `/upload-and-scan` on the frontend's address to it, as the CDP platform sends it to the real uploader. The stub
-keeps no file. The API stub then says the file is being checked for three seconds, and after that is valid.
+keeps no file. The API stub then says the file is being checked for three seconds, and after that is valid, or has
+errors if its name is one the stubs know.
 
 - **The upload test also runs against a deployed frontend**, where the file goes through the real CDP uploader into
   the environment's S3 bucket, and adds a packaging submission for the frontend's placeholder organisation. It
   needs the frontend's uploader and bucket settings in that environment.
 - **The form sent with no file is tested here too.** The uploader stub remembers an upload whose form had no file,
   and says so when the frontend asks, as the real uploader does.
+- **Files that fail validation are tested here and against a deployed frontend.** The real API reads the file; the stub
+  only knows its name. So each file in `test/support/packaging-data-file.js` has a name the stubs know (waste-submit-stubs'
+  README, Files that fail validation) and content that really fails. A new one needs its name added there first.
 - **Submitting is only tested here**, never against a deployed frontend (`test/support/submitting.js`). It can't be
   undone: the real API would then take no more uploads for the period, and every later run would fail.
 - **Not covered here:** a file the uploader rejects, such as one with a virus. The stubs can't play that; the
