@@ -5,10 +5,15 @@ import { AboutPage } from '#page-objects/about.page.js'
 import { CookiesPage } from '#page-objects/cookies.page.js'
 import { Page } from '#page-objects/page.js'
 import { ReportPackagingDataCheckYourUploadPage } from '#page-objects/report-packaging-data-check-your-upload.page.js'
+import { ReportPackagingDataErrorPage } from '#page-objects/report-packaging-data-error.page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
 import { ReportPackagingDataSubmittedPage } from '#page-objects/report-packaging-data-submitted.page.js'
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
+import {
+  ORGANISATION_ID_ERRORS_FILE,
+  WRONG_COLUMNS_FILE
+} from '#support/packaging-data-file.js'
 import { COOKIES } from '#support/security.js'
 import { signInAgainIfAsked } from '#support/sign-in.js'
 import {
@@ -19,6 +24,10 @@ import {
 // The check your upload page's address names the submission it is about.
 const CHECK_YOUR_UPLOAD_URL =
   /\/report-packaging-data\/check-and-submit\?submission=[0-9a-f-]{36}$/
+
+// So does the page for a file with errors in its rows.
+const FILE_ERRORS_URL =
+  /\/report-packaging-data\/check-packaging-data-error\?submission=[0-9a-f-]{36}$/
 
 // Every page and form a user can reach on the frontend, beyond the home page (home.spec.js). Besides checking each
 // works, they're what the security scan sees: ZAP only scans the pages the tests visit, and npm run test:security
@@ -398,6 +407,78 @@ test.describe('the pages a user can reach', () => {
       '#packaging-report-file'
     )
     await expect(uploadPage.fileInputError).toContainText('Select a CSV file')
+  })
+
+  // SUB-452: the file as a whole fails, so the user is back on the upload page, told why.
+  test('uploading a file with the wrong columns shows an error on the upload page', async ({
+    page
+  }) => {
+    test.setTimeout(120_000)
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+
+    await uploadPage.open()
+    await uploadPage.upload(WRONG_COLUMNS_FILE)
+
+    await expect(page).toHaveURL(
+      /\/report-packaging-data\/packaging-report-upload\?period=2026-H1$/,
+      { timeout: 60_000 }
+    )
+    await expect(uploadPage.pageHeading).toHaveText('Upload packaging data')
+    await expect(page).toHaveTitle(/^Error: Upload packaging data/)
+    await expect(uploadPage.errorSummaryLink).toHaveText(
+      /^\s*Column headings in the uploaded file might be missing, incorrect or in the wrong order\./
+    )
+    await expect(uploadPage.fileInputError).toContainText(
+      'Column headings in the uploaded file might be missing, incorrect or in the wrong order.'
+    )
+  })
+
+  // SUB-454: the errors are in the file's rows, so the user is told how many there are.
+  test('uploading a file with organisation ID errors says how many there are', async ({
+    page
+  }) => {
+    test.setTimeout(120_000)
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+    const errorPage = new ReportPackagingDataErrorPage(page)
+
+    await uploadPage.open()
+    await uploadPage.upload(ORGANISATION_ID_ERRORS_FILE)
+
+    await expect(page).toHaveURL(FILE_ERRORS_URL, { timeout: 60_000 })
+    await expect(errorPage.pageHeading).toContainText('File cannot be uploaded')
+    await expect(page).toHaveTitle(/^Error: File cannot be uploaded/)
+    await expect(errorPage.errorCount).toHaveText(
+      '2 errors that you must fix before you can upload your file'
+    )
+  })
+
+  // As a user does it, by the page's own link. The real API keeps one submission for the period, so there the corrected
+  // file has to take the place of the failed one.
+  test('uploading a corrected file after one with errors goes on to check your upload', async ({
+    page
+  }) => {
+    // Two uploads, each scanned and checked.
+    test.setTimeout(180_000)
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+    const errorPage = new ReportPackagingDataErrorPage(page)
+    const reportPackagingDataPage = new ReportPackagingDataPage(page)
+    const startPage = new ReportPackagingDataStartPage(page)
+
+    await uploadPage.open()
+    await uploadPage.upload(ORGANISATION_ID_ERRORS_FILE)
+    await expect(page).toHaveURL(FILE_ERRORS_URL, { timeout: 60_000 })
+
+    await errorPage.returnLink.click()
+    await reportPackagingDataPage
+      .reportNowLink('January to June (H1) 2026')
+      .click()
+    await startPage.startNowButton().click()
+    await expect(uploadPage.pageHeading).toHaveText('Upload packaging data')
+    await expect(uploadPage.errorSummary).toHaveCount(0)
+    await uploadPage.upload()
+
+    await expect(page).toHaveURL(CHECK_YOUR_UPLOAD_URL, { timeout: 60_000 })
+    await expect(uploadPage.pageHeading).toHaveText('Check and submit')
   })
 
   test('the uploaded file downloads from check your upload', async ({

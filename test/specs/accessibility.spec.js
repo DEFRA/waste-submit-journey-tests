@@ -7,10 +7,12 @@ import { HomePage } from '#page-objects/home.page.js'
 import { Page } from '#page-objects/page.js'
 import { ReportPackagingDataStartPage } from '#page-objects/report-packaging-data-start.page.js'
 import { ReportPackagingDataCheckYourUploadPage } from '#page-objects/report-packaging-data-check-your-upload.page.js'
+import { ReportPackagingDataErrorPage } from '#page-objects/report-packaging-data-error.page.js'
 import { ReportPackagingDataSubmittedPage } from '#page-objects/report-packaging-data-submitted.page.js'
 import { ReportPackagingDataUploadPage } from '#page-objects/report-packaging-data-upload.page.js'
 import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.page.js'
 import { expectNoAccessibilityViolations } from '#support/accessibility.js'
+import { ORGANISATION_ID_ERRORS_FILE } from '#support/packaging-data-file.js'
 import {
   SUBMITTING_IS_NOT_SAFE,
   submittingIsSafe
@@ -177,6 +179,23 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await checkPage.submitButton.click()
 
     await expect(checkPage.errorSummaryLink).toBeVisible()
+    await expectNoAccessibilityViolations(page)
+  })
+
+  // SUB-454: the file's rows have errors.
+  test('file cannot be uploaded page', async ({ page }) => {
+    test.setTimeout(120_000)
+    const uploadPage = new ReportPackagingDataUploadPage(page)
+    const errorPage = new ReportPackagingDataErrorPage(page)
+
+    await uploadPage.open()
+    await uploadPage.upload(ORGANISATION_ID_ERRORS_FILE)
+
+    await expect(errorPage.pageHeading).toContainText(
+      'File cannot be uploaded',
+      { timeout: 60_000 }
+    )
+    await expect(errorPage.errorCount).toBeVisible()
     await expectNoAccessibilityViolations(page)
   })
 
