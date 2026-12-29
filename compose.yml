@@ -88,6 +88,9 @@ services:
       # nothing, so the bucket only has to be set. The browser posts the file through https-proxy, as CDP routes it.
       - CDP_UPLOADER_URL=http://waste-submit-stubs:8085/cdp-uploader
       - CDP_UPLOADER_S3_BUCKET=unused-by-the-stub
+      # Which organisation the signed-in user acts for, by the reference number in their ID token: a stub too, with
+      # either way of signing in. A user whose organisation isn't in it gets the "Forbidden" page on the report pages.
+      - WASTE_ORGANISATIONS_API_BASE_URL=http://waste-submit-stubs:8085/waste-organisations
       # A made-up Google Tag Manager container, so the banner has one to load when the user accepts analytics cookies.
       # The test that checks it answers gtm.js itself (pages.spec.js), so nothing reaches Google from it.
       - GOOGLE_TAG_MANAGER_KEY=GTM-JOURNEYTEST
