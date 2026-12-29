@@ -116,7 +116,8 @@ runs:
       shell: bash
       env:
         PROFILE: ${{ inputs.profile }}
-        EPR_USER_EMAIL: ${{ inputs.b2c == 'stub' && 'tester@example.com' || inputs.user-email }}
+        # The B2C stub's test direct producer: only a test organisation's user can report packaging data.
+        EPR_USER_EMAIL: ${{ inputs.b2c == 'stub' && 'test+directproducer@ee.com' || inputs.user-email }}
         EPR_USER_PASSWORD: ${{ inputs.b2c == 'stub' && 'any-password' || inputs.user-password }}
       run: |
         if [ "$PROFILE" = "accessibility" ]; then

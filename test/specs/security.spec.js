@@ -453,6 +453,38 @@ test.describe('the session', { tag: '@security' }, () => {
   })
 })
 
+// The report packaging data pages act for the user's organisation, so a user without one can't use them. Only the stub
+// has a user known to have none: any address that isn't one of its test organisations'.
+const USERS_WITHOUT_AN_ORGANISATION =
+  process.env.B2C_STUB === 'true' ? ['tester@example.com'] : []
+
+test.describe('organisations (B2C stub only)', { tag: '@security' }, () => {
+  test.use(SIGNED_OUT)
+
+  for (const email of USERS_WITHOUT_AN_ORGANISATION) {
+    test('a user with no organisation cannot report packaging data', async ({
+      page,
+      baseURL
+    }) => {
+      test.setTimeout(120_000)
+
+      await page.goto('/about', { timeout: 60_000 })
+      await signInThroughB2C(page, baseURL, { ...testUser(), email })
+
+      for (const path of [
+        '/report-packaging-data',
+        '/report-packaging-data/start?period=2026-H1',
+        '/report-packaging-data/packaging-report-upload?period=2026-H1'
+      ]) {
+        const response = await page.goto(path)
+
+        expect(response.status(), path).toBe(403)
+        await expect(page.getByText('Forbidden')).toBeVisible()
+      }
+    })
+  }
+})
+
 // These need B2C to return a bad ID token, which only the waste-submit-stubs B2C stub can do, so they're only added to
 // the run when B2C_STUB=true says the frontend signs in through it. A real B2C tenant only issues good tokens.
 // Each B2C stub scenario that returns a bad ID token, with the known gap it is, if any.

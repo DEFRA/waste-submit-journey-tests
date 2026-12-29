@@ -63,6 +63,10 @@ set of secrets can serve both suites:
 | `EPR_USER_PASSWORD`                               | the tests, everywhere                              | the B2C test user's password      |
 | `WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET` | this repo's `compose.yml` (the frontend it starts) | the frontend's B2C client secret  |
 
+The test user has to belong to one organisation, and
+[waste-submit-stubs](https://github.com/DEFRA/waste-submit-stubs#waste-organisations) has to know its reference number:
+the frontend looks the organisation up there, and shows "Forbidden" on the report packaging data pages otherwise.
+
 Set them in your shell, never in a file in this repository: it's public. Test traces and reports can contain the
 values filled in on B2C's sign-in page, so handle them accordingly.
 
@@ -465,7 +469,7 @@ sent, each report page with its number of attack requests, and any problems. Wit
 
 ```bash
 COMPOSE_FILE=compose.yml:compose.b2c-stub.yml WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET=unused docker compose up -d --wait
-B2C_STUB=true EPR_USER_EMAIL=tester@example.com EPR_USER_PASSWORD=any-password npm run test:security:active
+B2C_STUB=true EPR_USER_EMAIL=test+directproducer@ee.com EPR_USER_PASSWORD=any-password npm run test:security:active
 COMPOSE_FILE=compose.yml:compose.b2c-stub.yml WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET=unused docker compose down
 ```
 
@@ -651,6 +655,10 @@ A real B2C tenant only issues good ID tokens. The Azure AD B2C stub in
 answers with a scenario when the email address is tagged with it (`tester+id-token-expired@example.com`). Any password
 signs in to it, it needs no B2C secret, and its addresses are synthetic.
 
+Sign in as `test+directproducer@ee.com`, the stub's test direct producer. Any address signs in, but only a
+[test organisation](https://github.com/DEFRA/waste-submit-stubs#waste-organisations)'s gets a token with its reference
+number, and the report packaging data pages are "Forbidden" without one.
+
 `compose.yml` already starts waste-submit-stubs, as the backend API. `compose.b2c-stub.yml` points the frontend's
 sign-in at it too, and publishes its port. `B2C_STUB=true` tells the tests, which then add the ID token checks and let
 the browser reach the stub:
@@ -659,7 +667,7 @@ the browser reach the stub:
 export WASTE_SUBMIT_REG_PACKAGING_FE_B2C_CLIENT_SECRET=unused-with-the-b2c-stub  # compose.yml requires it; the stub replaces it
 export COMPOSE_FILE=compose.yml:compose.b2c-stub.yml
 docker compose up -d --wait
-B2C_STUB=true EPR_USER_EMAIL=tester@example.com EPR_USER_PASSWORD=any-password npm run test:security
+B2C_STUB=true EPR_USER_EMAIL=test+directproducer@ee.com EPR_USER_PASSWORD=any-password npm run test:security
 docker compose down
 ```
 
