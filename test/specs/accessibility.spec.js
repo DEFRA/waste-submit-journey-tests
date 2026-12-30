@@ -14,8 +14,9 @@ import { ReportPackagingDataPage } from '#page-objects/report-packaging-data.pag
 import { expectNoAccessibilityViolations } from '#support/accessibility.js'
 import { ORGANISATION_ID_ERRORS_FILE } from '#support/packaging-data-file.js'
 import {
-  SUBMITTING_IS_NOT_SAFE,
-  submittingIsSafe
+  hasARealApi,
+  NEEDS_A_REAL_API,
+  submittingTest
 } from '#support/submitting.js'
 
 // ACCEPTED FAILURE (SUB-461): GOV.UK Frontend's file upload puts a visually hidden comma among the visible words of its
@@ -199,25 +200,43 @@ test.describe('accessibility (WCAG 2.2 AA)', { tag: '@accessibility' }, () => {
     await expectNoAccessibilityViolations(page)
   })
 
-  test('packaging report submitted page, in English and Welsh', async ({
-    page,
-    baseURL
-  }) => {
-    // eslint-disable-next-line playwright/no-skipped-test -- submitting can't be undone with the real API
-    test.skip(!submittingIsSafe(baseURL), SUBMITTING_IS_NOT_SAFE)
-    test.setTimeout(120_000)
-    const submittedPage = new ReportPackagingDataSubmittedPage(page)
+  submittingTest(
+    'packaging report submitted page, in English and Welsh',
+    async ({ page }) => {
+      submittingTest.setTimeout(120_000)
+      const submittedPage = new ReportPackagingDataSubmittedPage(page)
 
-    await submittedPage.open()
-    await expect(submittedPage.pageHeading).toHaveText(
-      'Packaging report submitted'
-    )
-    await expectNoAccessibilityViolations(page)
+      await submittedPage.open()
+      await expect(submittedPage.pageHeading).toHaveText(
+        'Packaging report submitted'
+      )
+      await expectNoAccessibilityViolations(page)
 
-    await submittedPage.welshLink.click()
-    await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
-    await expectNoAccessibilityViolations(page)
-  })
+      await submittedPage.welshLink.click()
+      await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
+      await expectNoAccessibilityViolations(page)
+    }
+  )
+
+  // Its status tag is another colour, and its link another one, from a period still to report for.
+  submittingTest(
+    'report packaging data page, with a period submitted',
+    async ({ page }) => {
+      // eslint-disable-next-line playwright/no-skipped-test -- the stub API can't play this
+      submittingTest.skip(!hasARealApi(), NEEDS_A_REAL_API)
+      submittingTest.setTimeout(120_000)
+      const submittedPage = new ReportPackagingDataSubmittedPage(page)
+      const reportPackagingDataPage = new ReportPackagingDataPage(page)
+
+      await submittedPage.open()
+      await submittedPage.returnLink.click()
+
+      await expect(
+        reportPackagingDataPage.viewSubmissionLink('January to June (H1) 2026')
+      ).toBeVisible()
+      await expectNoAccessibilityViolations(page)
+    }
+  )
 
   test('page not found', async ({ page }) => {
     const notFoundPage = new Page(page)

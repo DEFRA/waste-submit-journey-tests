@@ -26,7 +26,7 @@ export function apiAuthorization() {
   )
   if (missing.length) {
     throw new Error(
-      `Set ${missing.join(' and ')} to an API key client of ${SERVICE} with the read scope (see the README, API checks)`
+      `Set ${missing.join(' and ')} to an API key client of ${SERVICE} with the read scope, and write for the clean-up (see the README, API checks)`
     )
   }
 
@@ -47,6 +47,27 @@ export function basicAuthorization(clientId, secret) {
 // and needs none. The key is the caller's own, from their CDP Portal profile: never put it in a file here.
 export function gatewayHeaders(env = process.env) {
   return env.CDP_API_KEY ? { 'x-api-key': env.CDP_API_KEY } : {}
+}
+
+// Playwright's options for requests to the API at url. The proxy is named because `proxy: undefined` doesn't turn the
+// top-level one off: Playwright ignores an undefined option and uses the top-level `use`, which is ZAP when scanning. On
+// CDP it's the platform proxy, as every outbound call there needs; elsewhere ZAP if there is one, with the API's host
+// bypassing it.
+export function apiRequestOptions(url, env = process.env) {
+  return {
+    baseURL: url,
+    proxy: apiProxy(url, env),
+    extraHTTPHeaders: gatewayHeaders(env)
+  }
+}
+
+function apiProxy(url, env) {
+  if (env.HTTP_PROXY) {
+    return { server: env.HTTP_PROXY }
+  }
+  return env.ZAP_URL
+    ? { server: env.ZAP_URL, bypass: new URL(url).hostname }
+    : undefined
 }
 
 export const packagingYear = Number(process.env.PACKAGING_YEAR || 2025)

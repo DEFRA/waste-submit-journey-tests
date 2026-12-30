@@ -17,8 +17,9 @@ import {
 import { COOKIES } from '#support/security.js'
 import { signInAgainIfAsked } from '#support/sign-in.js'
 import {
-  SUBMITTING_IS_NOT_SAFE,
-  submittingIsSafe
+  hasARealApi,
+  NEEDS_A_REAL_API,
+  submittingTest
 } from '#support/submitting.js'
 
 // The check your upload page's address names the submission it is about.
@@ -28,6 +29,11 @@ const CHECK_YOUR_UPLOAD_URL =
 // So does the page for a file with errors in its rows.
 const FILE_ERRORS_URL =
   /\/report-packaging-data\/check-packaging-data-error\?submission=[0-9a-f-]{36}$/
+
+const SUBMITTED_URL =
+  /\/report-packaging-data\/upload-success\?submission=[0-9a-f-]{36}$/
+
+const PERIOD = 'January to June (H1) 2026'
 
 // Every page and form a user can reach on the frontend, beyond the home page (home.spec.js). Besides checking each
 // works, they're what the security scan sees: ZAP only scans the pages the tests visit, and npm run test:security
@@ -513,94 +519,157 @@ test.describe('the pages a user can reach', () => {
   })
 
   test.describe('submitting packaging data', () => {
-    // eslint-disable-next-line playwright/no-skipped-test -- submitting can't be undone with the real API
-    test.skip(
-      ({ baseURL }) => !submittingIsSafe(baseURL),
-      SUBMITTING_IS_NOT_SAFE
+    submittingTest.setTimeout(120_000)
+
+    submittingTest(
+      'reporting packaging data for a period, from the list of periods to the submitted page',
+      async ({ page }) => {
+        const reportPackagingDataPage = new ReportPackagingDataPage(page)
+        const startPage = new ReportPackagingDataStartPage(page)
+        const uploadPage = new ReportPackagingDataUploadPage(page)
+        const checkPage = new ReportPackagingDataCheckYourUploadPage(page)
+        const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+        await reportPackagingDataPage.open()
+        await reportPackagingDataPage.reportNowLink(PERIOD).click()
+        await startPage.startNowButton().click()
+        await expect(uploadPage.pageHeading).toHaveText('Upload packaging data')
+        await uploadPage.upload()
+        await expect(page).toHaveURL(CHECK_YOUR_UPLOAD_URL, { timeout: 60_000 })
+        await checkPage.submit()
+
+        await expect(page).toHaveURL(SUBMITTED_URL)
+        await expect(submittedPage.pageHeading).toHaveText(
+          'Packaging report submitted'
+        )
+        await expect(submittedPage.panelBody).toHaveText(PERIOD)
+        await expect(submittedPage.whatHappensNextHeading).toHaveText(
+          'What happens next'
+        )
+      }
     )
-    test.setTimeout(120_000)
-
-    test('shows the packaging report submitted page', async ({ page }) => {
-      const submittedPage = new ReportPackagingDataSubmittedPage(page)
-
-      await submittedPage.open()
-
-      await expect(page).toHaveURL(
-        /\/report-packaging-data\/upload-success\?submission=[0-9a-f-]{36}$/
-      )
-      await expect(submittedPage.pageHeading).toHaveText(
-        'Packaging report submitted'
-      )
-      await expect(submittedPage.panelBody).toHaveText(
-        'January to June (H1) 2026'
-      )
-      await expect(submittedPage.whatHappensNextHeading).toHaveText(
-        'What happens next'
-      )
-    })
 
     for (const [name, link] of [
       ['view the status of your packaging report', 'viewStatusLink'],
       ['Return to Report packaging data', 'returnLink']
     ]) {
-      test(`the "${name}" link on the submitted page goes to Report packaging data`, async ({
-        page
-      }) => {
+      submittingTest(
+        `the "${name}" link on the submitted page goes to Report packaging data`,
+        async ({ page }) => {
+          const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+          await submittedPage.open()
+          await submittedPage[link].click()
+
+          await expect(page).toHaveURL(/\/report-packaging-data$/)
+          await expect(submittedPage.pageHeading).toHaveText(
+            'Report packaging data'
+          )
+        }
+      )
+    }
+
+    // SUB-450: Welsh chosen before uploading stays on through submitting, to the submitted page and its links.
+    submittingTest(
+      'uploading and submitting in Welsh stays in Welsh through to the submitted page',
+      async ({ page }) => {
+        const uploadPage = new ReportPackagingDataUploadPage(page)
+        const checkPage = new ReportPackagingDataCheckYourUploadPage(page)
+        const submittedPage = new ReportPackagingDataSubmittedPage(page)
+
+        await uploadPage.open({ lang: 'cy' })
+        await uploadPage.upload()
+        await expect(page).toHaveURL(
+          /\/report-packaging-data\/check-and-submit\?submission=[0-9a-f-]{36}&lang=cy$/,
+          { timeout: 60_000 }
+        )
+        await checkPage.submit()
+
+        await expect(page).toHaveURL(
+          /\/report-packaging-data\/upload-success\?submission=[0-9a-f-]{36}&lang=cy$/
+        )
+        await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
+        await expect(submittedPage.whatHappensNextHeading).toHaveText(
+          'Beth sy’n digwydd nesaf'
+        )
+        await expect(submittedPage.viewStatusLink).toHaveAttribute(
+          'href',
+          /\/report-packaging-data\?lang=cy$/
+        )
+        await expect(submittedPage.returnLink).toHaveAttribute(
+          'href',
+          /\/report-packaging-data\?lang=cy$/
+        )
+      }
+    )
+
+    submittingTest(
+      'the packaging report submitted page in Welsh',
+      async ({ page }) => {
         const submittedPage = new ReportPackagingDataSubmittedPage(page)
 
         await submittedPage.open()
-        await submittedPage[link].click()
+        await submittedPage.welshLink.click()
 
-        await expect(page).toHaveURL(/\/report-packaging-data$/)
-        await expect(submittedPage.pageHeading).toHaveText(
-          'Report packaging data'
+        await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
+        await expect(submittedPage.whatHappensNextHeading).toHaveText(
+          'Beth sy’n digwydd nesaf'
         )
-      })
-    }
+      }
+    )
 
-    // SUB-450: Welsh chosen before uploading stays on through submitting, to the submitted page and its links. The
-    // upload test above stops at check your upload so that it can run against the real API too.
-    test('uploading and submitting in Welsh stays in Welsh through to the submitted page', async ({
-      page
-    }) => {
-      const uploadPage = new ReportPackagingDataUploadPage(page)
-      const checkPage = new ReportPackagingDataCheckYourUploadPage(page)
-      const submittedPage = new ReportPackagingDataSubmittedPage(page)
+    // What the service remembers of a submission, so only with a real API.
+    submittingTest.describe('once it is submitted', () => {
+      // eslint-disable-next-line playwright/no-skipped-test -- the stub API can't play this
+      submittingTest.skip(() => !hasARealApi(), NEEDS_A_REAL_API)
 
-      await uploadPage.open({ lang: 'cy' })
-      await uploadPage.upload()
-      await expect(page).toHaveURL(
-        /\/report-packaging-data\/check-and-submit\?submission=[0-9a-f-]{36}&lang=cy$/,
-        { timeout: 60_000 }
+      submittingTest(
+        'the period goes from not started to in progress to submitted, and links to its submitted page',
+        async ({ page }) => {
+          const reportPackagingDataPage = new ReportPackagingDataPage(page)
+          const checkPage = new ReportPackagingDataCheckYourUploadPage(page)
+          const submittedPage = new ReportPackagingDataSubmittedPage(page)
+          const status = reportPackagingDataPage.status(PERIOD)
+
+          await reportPackagingDataPage.open()
+          await expect(status).toHaveText('Not started')
+
+          await checkPage.open()
+          const checkYourUpload = page.url()
+          await reportPackagingDataPage.open()
+          await expect(status).toHaveText('In progress')
+
+          await page.goto(checkYourUpload)
+          await checkPage.submit()
+          await submittedPage.returnLink.click()
+          await expect(status).toHaveText('Submitted')
+          await expect(
+            reportPackagingDataPage.reportNowLink(PERIOD)
+          ).toHaveCount(0)
+
+          await reportPackagingDataPage.viewSubmissionLink(PERIOD).click()
+          await expect(page).toHaveURL(SUBMITTED_URL)
+          await expect(submittedPage.panelBody).toHaveText(PERIOD)
+        }
       )
-      await checkPage.submit()
 
-      await expect(page).toHaveURL(
-        /\/report-packaging-data\/upload-success\?submission=[0-9a-f-]{36}&lang=cy$/
-      )
-      await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
-      await expect(submittedPage.whatHappensNextHeading).toHaveText(
-        'Beth sy’n digwydd nesaf'
-      )
-      await expect(submittedPage.viewStatusLink).toHaveAttribute(
-        'href',
-        /\/report-packaging-data\?lang=cy$/
-      )
-      await expect(submittedPage.returnLink).toHaveAttribute(
-        'href',
-        /\/report-packaging-data\?lang=cy$/
-      )
-    })
+      submittingTest(
+        'it cannot be uploaded or submitted again: both pages go to the submitted page',
+        async ({ page }) => {
+          const uploadPage = new ReportPackagingDataUploadPage(page)
+          const checkPage = new ReportPackagingDataCheckYourUploadPage(page)
 
-    test('the packaging report submitted page in Welsh', async ({ page }) => {
-      const submittedPage = new ReportPackagingDataSubmittedPage(page)
+          await checkPage.open()
+          const checkYourUpload = page.url()
+          await checkPage.submit()
+          await expect(page).toHaveURL(SUBMITTED_URL)
 
-      await submittedPage.open()
-      await submittedPage.welshLink.click()
+          await uploadPage.open()
+          await expect(page).toHaveURL(/\/upload-success\?submission=/)
 
-      await expect(page.locator('html')).toHaveAttribute('lang', 'cy')
-      await expect(submittedPage.whatHappensNextHeading).toHaveText(
-        'Beth sy’n digwydd nesaf'
+          await page.goto(checkYourUpload)
+          await expect(page).toHaveURL(SUBMITTED_URL)
+        }
       )
     })
   })

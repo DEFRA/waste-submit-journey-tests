@@ -18,7 +18,14 @@ export default defineConfig([
 
   js.configs.recommended,
 
-  { files: ['test/**/*.js'], ...playwright.configs['flat/recommended'] },
+  {
+    files: ['test/**/*.js'],
+    ...playwright.configs['flat/recommended'],
+    // `test`, for a test that submits (test/support/submitting.js).
+    settings: {
+      playwright: { globalAliases: { test: ['submittingTest'] } }
+    }
+  },
 
   {
     files: ['**/*.js'],

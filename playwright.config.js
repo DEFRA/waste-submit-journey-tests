@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
-import { apiBaseUrl, gatewayHeaders } from './test/support/api.js'
+import { apiBaseUrl, apiRequestOptions } from './test/support/api.js'
+import { cleanUpApiUrl } from './test/support/clean-up.js'
 import {
   checkActiveScanTarget,
   runsActiveScan,
@@ -105,15 +106,6 @@ const zapProjects = zapUrl
 // totals can take longer than.
 const apiUrl = runsApi(profile) ? apiBaseUrl() : undefined
 
-// The API's own proxy. A project's `proxy: undefined` doesn't turn the top-level one off: Playwright ignores an
-// undefined option and uses the top-level `use`, which is ZAP when scanning. So it's named: on CDP the platform proxy,
-// as every outbound call there needs; elsewhere, the top-level proxy if there is one, with the API's host bypassing it.
-const apiProxy = process.env.HTTP_PROXY
-  ? { server: process.env.HTTP_PROXY }
-  : proxy && apiUrl
-    ? { ...proxy, bypass: new URL(apiUrl).hostname }
-    : undefined
-
 // A run asked for the API checks alone must not pass with none.
 if (profile === 'api' && !apiUrl) {
   throw new Error(
@@ -126,12 +118,7 @@ const apiProjects = apiUrl
       {
         name: 'api',
         testDir: './test/api',
-        // gatewayHeaders: the CDP gateway's API key, when the checks run from a machine (test/support/api.js).
-        use: {
-          baseURL: apiUrl,
-          proxy: apiProxy,
-          extraHTTPHeaders: gatewayHeaders()
-        }
+        use: apiRequestOptions(apiUrl)
       }
     ]
   : []
@@ -168,17 +155,35 @@ const launchOptions =
     ? { args: [`--host-resolver-rules=MAP ${B2C_STUB_HOST} 127.0.0.1`] }
     : {}
 
+// clean-up deletes the test organisation's submissions before the journeys, so they start with none. Only where there is
+// a real API: compose.yml's is a stub that keeps nothing (test/support/clean-up.js).
+const cleanUpUrl = cleanUpApiUrl(profile)
+const cleanUpProjects = cleanUpUrl
+  ? [
+      {
+        name: 'clean-up',
+        testDir: './test/clean-up',
+        testMatch: 'submissions.setup.js',
+        use: apiRequestOptions(cleanUpUrl)
+      }
+    ]
+  : []
+
 // sign-in signs the test user in through Azure AD B2C once and saves the browser's cookies; the journey tests start
 // from them (test/auth/sign-in.setup.js). With ZAP, sign-in runs after zap-setup, so the new ZAP session sees it.
 const frontendProjects = frontend
   ? [
       ...zapProjects,
+      ...cleanUpProjects,
       {
         name: 'sign-in',
         testDir: './test/auth',
         testMatch: 'sign-in.setup.js',
         use: { ...devices['Desktop Chrome'], launchOptions },
-        dependencies: zapUrl ? ['zap-setup'] : []
+        dependencies: [
+          ...(zapUrl ? ['zap-setup'] : []),
+          ...cleanUpProjects.map(({ name }) => name)
+        ]
       },
       {
         name: 'chromium',

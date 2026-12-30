@@ -10,6 +10,7 @@ dev, test and perf-test.
   - [Against a CDP environment](#against-a-cdp-environment)
   - [Options](#options)
 - [Profiles](#profiles)
+- [Clean-up](#clean-up)
 - [API checks](#api-checks)
 - [Cross-browser (BrowserStack)](#cross-browser-browserstack)
 - [Accessibility](#accessibility)
@@ -179,6 +180,47 @@ Who sets it:
 `npm run test:frontend` and `npm run test:api` set it for you. `playwright.config.js` reads it
 (`test/support/profile.js`) to choose the Playwright projects; `entrypoint.sh` reads it to decide whether to start ZAP.
 
+## Clean-up
+
+Before the frontend journeys, the `clean-up` project (`test/clean-up/submissions.setup.js`) deletes the test user's
+organisation's packaging submissions, for every period, so each run starts with none. It calls the API's test-only
+`DELETE /admin/packaging/submissions/{referenceNumber}`, which exists only in local, dev, test and perf-test.
+
+Each test that submits packaging data deletes them again, before and after itself. Submitting can't be undone, and
+nothing more can be uploaded for a submitted period, so without that every later upload test would fail. Such a test is a
+`submittingTest` (`test/support/submitting.js`), not a `test`.
+
+**If the first clean-up fails, the journeys don't run and the run fails**, because their results would depend on what an earlier run
+left. A server error is tried once more first.
+
+It runs with every profile that runs the frontend journeys, except `compatibility`, which has no setup projects and
+uploads nothing. It needs a real API, so it runs only where one is named:
+
+| Set                                            | Clean-up                                                              |
+| ---------------------------------------------- | --------------------------------------------------------------------- |
+| `ENVIRONMENT`, as the CDP Portal does          | Through that environment's API                                        |
+| `API_URL`                                      | Through that API                                                      |
+| neither, as on GitHub, where the API is a stub | None: the stub keeps no submissions                                   |
+| `FRONTEND_URL` with no `API_URL`               | None: that frontend's submissions may not be in the environment's API |
+| `KEEP_SUBMISSIONS=true`                        | None, wherever the run is                                             |
+
+Where there is none, the tests that submit are skipped, except in `compose.yml`, whose stub keeps nothing.
+
+- **It needs an API client with the `write` scope**, in `API_CLIENT_ID` and `API_CLIENT_SECRET`, as the
+  [API checks](#api-checks) do. So the `frontend` and `accessibility` profiles need them on CDP too.
+- **The organisation is `165282`**, POP QUEST LTD, the test user's. If the test user changes, set
+  `EPR_USER_ORGANISATION` to the new one's 6-digit reference number.
+- **It deletes everyone's submissions for that organisation.** Testers in dev, test and perf-test: use another
+  [test organisation](https://github.com/DEFRA/waste-submit-stubs#waste-organisations). For the same reason, don't run the
+  suite twice at once in one environment.
+
+With the frontend and the API both running locally, here on epr-local-environment's ports, where the `Developer` client
+can delete:
+
+```bash
+FRONTEND_URL=http://localhost:8020 API_URL=http://localhost:8019 API_CLIENT_ID=Developer API_CLIENT_SECRET=developer-pwd npm run test:frontend
+```
+
 ## API checks
 
 `test/api` checks the backend, `waste-submit-reg-packaging-api`, in a deployed environment: does every **published**
@@ -220,8 +262,9 @@ On CDP the suite calls as its own client, `JourneyTests`, set up per environment
 
 1. In the CDP Portal, on the API's secrets: `Acl__Clients__JourneyTests__Secret`, a new random value. Do this first:
    the API won't start with a client that has no secret.
-2. In cdp-app-config, for the API: `Acl__Clients__JourneyTests__Type=ApiKey` and
-   `Acl__Clients__JourneyTests__Scopes__0=read`. Redeploy the API so it picks the client up.
+2. In cdp-app-config, for the API: `Acl__Clients__JourneyTests__Type=ApiKey`,
+   `Acl__Clients__JourneyTests__Scopes__0=read` and, for the [clean-up](#clean-up),
+   `Acl__Clients__JourneyTests__Scopes__1=write`. Redeploy the API so it picks the client up.
 3. In cdp-app-config, for this suite: `API_CLIENT_ID=JourneyTests`. In the CDP Portal, on this suite's secrets:
    `API_CLIENT_SECRET`, the same value as step 1.
 
@@ -508,9 +551,8 @@ What differs from the `security` profile:
   parameter), so one run can start hundreds of uploads in perf-test's API and the real CDP uploader. None of them sends
   a file, but each is a record in both.
 - **"Check your upload" isn't scanned.** Its form submits the period's data, which can't be undone and stops any more
-  uploads for that period. The submit needs the confirmation ticked, and on perf-test the journeys only post the form
-  without it, so the scan has no request that submits to replay; leaving the page out makes sure of it
-  (`test/support/zap-active.js`). The scan in compose.yml attacks it, submit included, against the stub API.
+  uploads for that period. The journeys submit there and delete it again, so the scan has seen a request that submits;
+  leaving the page out keeps it from replaying it (`test/support/zap-active.js`). The scan in compose.yml attacks it, submit included, against the stub API.
 
 Before you run it:
 
@@ -808,15 +850,17 @@ keeps no file. The API stub then says the file is being checked for three second
 errors if its name is one the stubs know.
 
 - **The upload test also runs against a deployed frontend**, where the file goes through the real CDP uploader into
-  the environment's S3 bucket, and adds a packaging submission for the frontend's placeholder organisation. It
-  needs the frontend's uploader and bucket settings in that environment.
+  the environment's S3 bucket, and adds a packaging submission for the test user's organisation, which the next
+  run's [clean-up](#clean-up) deletes. It needs the frontend's uploader and bucket settings in that environment.
 - **The form sent with no file is tested here too.** The uploader stub remembers an upload whose form had no file,
   and says so when the frontend asks, as the real uploader does.
 - **Files that fail validation are tested here and against a deployed frontend.** The real API reads the file; the stub
   only knows its name. So each file in `test/support/packaging-data-file.js` has a name the stubs know (waste-submit-stubs'
   README, Files that fail validation) and content that really fails. A new one needs its name added there first.
-- **Submitting is only tested here**, never against a deployed frontend (`test/support/submitting.js`). It can't be
-  undone: the real API would then take no more uploads for the period, and every later run would fail.
+- **Submitting is tested here and against a deployed frontend**, where the tests delete what they submit
+  ([Clean-up](#clean-up)).
+- **What a period shows once it's submitted is only tested with a real API:** its status, its "View submission" link, and
+  that nothing more can be uploaded for it. The stub remembers nothing, so those tests are skipped here.
 - **Not covered here:** a file the uploader rejects, such as one with a virus. The stubs can't play that; the
   frontend's own tests cover it.
 
