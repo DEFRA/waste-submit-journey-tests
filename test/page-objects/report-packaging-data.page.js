@@ -14,6 +14,21 @@ class ReportPackagingDataPage extends Page {
   reportNowLink(period) {
     return this.periods.getByRole('link', { name: `Report now for ${period}` })
   }
+
+  // In its place once the period's data has been submitted.
+  viewSubmissionLink(period) {
+    return this.periods.getByRole('link', {
+      name: `View submission for ${period}`
+    })
+  }
+
+  // The period's status: "Not started", "In progress" or "Submitted".
+  status(period) {
+    return this.periods
+      .getByRole('row')
+      .filter({ hasText: period })
+      .locator('.govuk-tag')
+  }
 }
 
 export { ReportPackagingDataPage }

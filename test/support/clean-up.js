@@ -1,6 +1,7 @@
-// The clean-up before the frontend journeys (test/clean-up): deletes the test user's organisation's packaging
-// submissions, so every run starts with none, whatever an earlier run or a tester left behind.
-import { apiBaseUrl } from './api.js'
+// Deletes the test user's organisation's packaging submissions: before the frontend journeys (test/clean-up), so every
+// run starts with none, whatever an earlier run or a tester left behind, and around each test that submits
+// (test/support/submitting.js).
+import { apiAuthorization, apiBaseUrl } from './api.js'
 import { runsFrontend } from './profile.js'
 
 // POP QUEST LTD, a direct producer: the organisation of the test user on CDP, and of the B2C stub's
@@ -36,6 +37,16 @@ export function testOrganisation(env = process.env) {
     )
   }
   return referenceNumber
+}
+
+// Deletes the test organisation's submissions with a Playwright request context for the API, and returns how many there
+// were.
+export function deleteTestSubmissions(request) {
+  const headers = { Authorization: apiAuthorization() }
+  return deleteSubmissions(
+    (path) => request.delete(path, { headers, timeout: 40_000 }),
+    testOrganisation()
+  )
 }
 
 // Deletes the organisation's submissions, for every period, and returns how many there were. `send` makes the DELETE

@@ -3,8 +3,8 @@ import { ReportPackagingDataCheckYourUploadPage } from '#page-objects/report-pac
 
 // "Packaging report submitted", shown once the producer has submitted their packaging data for a period (SUB-475).
 class ReportPackagingDataSubmittedPage extends Page {
-  // Uploads a file and submits it, the way a user first reaches the page. Only where submitting is safe: see
-  // test/support/submitting.js.
+  // Uploads a file and submits it, the way a user first reaches the page. Only in a submittingTest, which deletes the
+  // submission afterwards (test/support/submitting.js).
   async open({ period = '2026-H1' } = {}) {
     const checkPage = new ReportPackagingDataCheckYourUploadPage(this.page)
 

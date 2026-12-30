@@ -186,7 +186,11 @@ Before the frontend journeys, the `clean-up` project (`test/clean-up/submissions
 organisation's packaging submissions, for every period, so each run starts with none. It calls the API's test-only
 `DELETE /admin/packaging/submissions/{referenceNumber}`, which exists only in local, dev, test and perf-test.
 
-**If it fails, the journeys don't run and the run fails**, because their results would depend on what an earlier run
+Each test that submits packaging data deletes them again, before and after itself. Submitting can't be undone, and
+nothing more can be uploaded for a submitted period, so without that every later upload test would fail. Such a test is a
+`submittingTest` (`test/support/submitting.js`), not a `test`.
+
+**If the first clean-up fails, the journeys don't run and the run fails**, because their results would depend on what an earlier run
 left. A server error is tried once more first.
 
 It runs with every profile that runs the frontend journeys, except `compatibility`, which has no setup projects and
@@ -199,6 +203,8 @@ uploads nothing. It needs a real API, so it runs only where one is named:
 | neither, as on GitHub, where the API is a stub | None: the stub keeps no submissions                                   |
 | `FRONTEND_URL` with no `API_URL`               | None: that frontend's submissions may not be in the environment's API |
 | `KEEP_SUBMISSIONS=true`                        | None, wherever the run is                                             |
+
+Where there is none, the tests that submit are skipped, except in `compose.yml`, whose stub keeps nothing.
 
 - **It needs an API client with the `write` scope**, in `API_CLIENT_ID` and `API_CLIENT_SECRET`, as the
   [API checks](#api-checks) do. So the `frontend` and `accessibility` profiles need them on CDP too.
@@ -545,9 +551,8 @@ What differs from the `security` profile:
   parameter), so one run can start hundreds of uploads in perf-test's API and the real CDP uploader. None of them sends
   a file, but each is a record in both.
 - **"Check your upload" isn't scanned.** Its form submits the period's data, which can't be undone and stops any more
-  uploads for that period. The submit needs the confirmation ticked, and on perf-test the journeys only post the form
-  without it, so the scan has no request that submits to replay; leaving the page out makes sure of it
-  (`test/support/zap-active.js`). The scan in compose.yml attacks it, submit included, against the stub API.
+  uploads for that period. The journeys submit there and delete it again, so the scan has seen a request that submits;
+  leaving the page out keeps it from replaying it (`test/support/zap-active.js`). The scan in compose.yml attacks it, submit included, against the stub API.
 
 Before you run it:
 
@@ -852,8 +857,10 @@ errors if its name is one the stubs know.
 - **Files that fail validation are tested here and against a deployed frontend.** The real API reads the file; the stub
   only knows its name. So each file in `test/support/packaging-data-file.js` has a name the stubs know (waste-submit-stubs'
   README, Files that fail validation) and content that really fails. A new one needs its name added there first.
-- **Submitting is only tested here**, never against a deployed frontend (`test/support/submitting.js`). It can't be
-  undone: the real API would then take no more uploads for the period, and every later run would fail.
+- **Submitting is tested here and against a deployed frontend**, where the tests delete what they submit
+  ([Clean-up](#clean-up)).
+- **What a period shows once it's submitted is only tested with a real API:** its status, its "View submission" link, and
+  that nothing more can be uploaded for it. The stub remembers nothing, so those tests are skipped here.
 - **Not covered here:** a file the uploader rejects, such as one with a virus. The stubs can't play that; the
   frontend's own tests cover it.
 

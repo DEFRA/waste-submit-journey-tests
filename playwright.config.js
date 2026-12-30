@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-import { apiBaseUrl, gatewayHeaders } from './test/support/api.js'
+import { apiBaseUrl, apiRequestOptions } from './test/support/api.js'
 import { cleanUpApiUrl } from './test/support/clean-up.js'
 import {
   checkActiveScanTarget,
@@ -106,23 +106,6 @@ const zapProjects = zapUrl
 // totals can take longer than.
 const apiUrl = runsApi(profile) ? apiBaseUrl() : undefined
 
-// The API's own proxy. A project's `proxy: undefined` doesn't turn the top-level one off: Playwright ignores an
-// undefined option and uses the top-level `use`, which is ZAP when scanning. So it's named: on CDP the platform proxy,
-// as every outbound call there needs; elsewhere, the top-level proxy if there is one, with the API's host bypassing it.
-const apiProxyFor = (url) =>
-  process.env.HTTP_PROXY
-    ? { server: process.env.HTTP_PROXY }
-    : proxy
-      ? { ...proxy, bypass: new URL(url).hostname }
-      : undefined
-
-// gatewayHeaders: the CDP gateway's API key, when the checks run from a machine (test/support/api.js).
-const apiUse = (url) => ({
-  baseURL: url,
-  proxy: apiProxyFor(url),
-  extraHTTPHeaders: gatewayHeaders()
-})
-
 // A run asked for the API checks alone must not pass with none.
 if (profile === 'api' && !apiUrl) {
   throw new Error(
@@ -135,7 +118,7 @@ const apiProjects = apiUrl
       {
         name: 'api',
         testDir: './test/api',
-        use: apiUse(apiUrl)
+        use: apiRequestOptions(apiUrl)
       }
     ]
   : []
@@ -181,7 +164,7 @@ const cleanUpProjects = cleanUpUrl
         name: 'clean-up',
         testDir: './test/clean-up',
         testMatch: 'submissions.setup.js',
-        use: apiUse(cleanUpUrl)
+        use: apiRequestOptions(cleanUpUrl)
       }
     ]
   : []
