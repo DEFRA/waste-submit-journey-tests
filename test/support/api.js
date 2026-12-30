@@ -26,7 +26,7 @@ export function apiAuthorization() {
   )
   if (missing.length) {
     throw new Error(
-      `Set ${missing.join(' and ')} to an API key client of ${SERVICE} with the read scope (see the README, API checks)`
+      `Set ${missing.join(' and ')} to an API key client of ${SERVICE} with the read scope, and write for the clean-up (see the README, API checks)`
     )
   }
 
